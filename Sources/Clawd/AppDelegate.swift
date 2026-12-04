@@ -4,9 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoTimer: Timer?
     private var demoIndex = 0
     private var onboardingWindow: OnboardingWindow?
-    private lazy var stateMachine = StateMachine { state, tool in
-        TouchBarController.shared.set(state: state, tool: tool)
-    }
+    private lazy var registry = MascotRegistry(stage: TouchBarController.shared)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard HardwareDetection.touchBarPresent() else {
@@ -24,16 +22,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TouchBarController.shared.install()
 
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Clawd is on the wide Touch Bar stage and walking. Idle state shown.\n".utf8
+            "clawd-touchbar: Touch Bar stage installed. One Clawd per live session and subagent.\n".utf8
         ))
+        registry.start()
 
-        // Wire the hook listener through the state machine (U5). The machine
-        // handles event→state mapping plus timing (waking→idle after 2s,
-        // happy/error→idle/sleeping after 3s, Stop-without-PostToolUse→error
-        // briefly→sleeping for failure detection per U0.1 finding 2).
-        HookListener.shared.onEvent = { [weak self] event in
-            FileHandle.standardOutput.write(Data("clawd-touchbar: hook -> \(event.name)\n".utf8))
-            self?.stateMachine.handle(event: event)
+        // Wire the hook listener through the mascot registry, which routes each
+        // event to the state machine of its own session or subagent (U5 timing
+        // rules apply per mascot).
+        HookListener.shared.onEvent = { [weak self] event, context in
+            let who = context.agentId.map { "\(context.sessionId.prefix(8))/\($0.prefix(8))" }
+                ?? String(context.sessionId.prefix(8))
+            FileHandle.standardOutput.write(Data("clawd-touchbar: hook -> \(event.name) [\(who)]\n".utf8))
+            self?.registry.handle(event: event, context: context)
         }
         HookListener.shared.start()
 
@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         demoTimer?.invalidate()
         demoTimer = nil
         HookListener.shared.stop()
+        registry.stop()
         TouchBarController.shared.cleanup()
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
@@ -73,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.demoIndex = (self.demoIndex + 1) % ClawdState.allCases.count
             let state = ClawdState.allCases[self.demoIndex]
-            TouchBarController.shared.set(state: state)
+            TouchBarController.shared.setAll(state: state)
             FileHandle.standardOutput.write(Data(
                 "clawd-touchbar: demo -> \(state.rawValue)\n".utf8
             ))

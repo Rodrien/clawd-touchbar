@@ -25,8 +25,9 @@ final class HookListener {
     private var serverSocket: Int32 = -1
     private var listenThread: Thread?
 
-    /// Handler called on the main queue for each parsed event.
-    var onEvent: ((HookEvent) -> Void)?
+    /// Handler called on the main queue for each parsed event, with the
+    /// session/agent it belongs to.
+    var onEvent: ((HookEvent, HookContext) -> Void)?
 
     func start() {
         let sock = Darwin.socket(AF_INET, SOCK_STREAM, 0)
@@ -127,8 +128,9 @@ final class HookListener {
         }
         do {
             let event = try HookEvent.parse(json: body)
+            let context = try HookContext.parse(json: body)
             DispatchQueue.main.async { [weak self] in
-                self?.onEvent?(event)
+                self?.onEvent?(event, context)
                 NotificationCenter.default.post(
                     name: HookListener.hookReceivedNotification,
                     object: nil,

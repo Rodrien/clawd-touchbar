@@ -1,6 +1,7 @@
 import AppKit
+import CoreImage
 
-final class TouchBarController {
+final class TouchBarController: MascotStage {
     static let shared = TouchBarController()
 
     private let trayIdentifier = NSTouchBarItem.Identifier("dev.bhavya.clawd-touchbar.tray")
@@ -25,34 +26,89 @@ final class TouchBarController {
     // get clipped at the imageView's top boundary.
     private let clawdWidth: CGFloat = 60
     private let clawdHeight: CGFloat = 48
-    // Visible character sits in the upper portion of the image's bounding box
-    // (the box includes high-reaching frames). Offset down to clawdY=0 brings
-    // Clawd's body to the visible center.
-    private var clawdY: CGFloat { 0 }
+    /// Subagent mascots render at this fraction of a session mascot's size.
+    private let subagentScale: CGFloat = 0.75
 
-    private let imageView = NSImageView()
-    private lazy var animator = SpriteAnimator(imageView: imageView)
+    /// CIHueAdjust angles (radians) per colour slot. Slot 0 keeps Clawd's own
+    /// orange; the rest are spread so neighbouring slots read as distinct.
+    private static let hueAngles: [CGFloat] = [0, 2.4, -2.0, 1.2, -0.9, 3.1, 0.6, -1.4]
 
-    // Walking animation state
-    private var clawdX: CGFloat = 0
-    private var walkDirection: CGFloat = 1  // 1 = right, -1 = left
-    private let walkSpeed: CGFloat = 0.5    // points per tick
+    /// One walking Clawd on the stage.
+    private final class Mascot {
+        let imageView = NSImageView()
+        lazy var animator = SpriteAnimator(imageView: imageView)
+        let size: NSSize
+        var x: CGFloat
+        var direction: CGFloat
+        let speed: CGFloat
+
+        init(size: NSSize, x: CGFloat, direction: CGFloat, speed: CGFloat) {
+            self.size = size
+            self.x = x
+            self.direction = direction
+            self.speed = speed
+        }
+    }
+
+    private var container: NSView?
+    private var mascots: [String: Mascot] = [:]
 
     func install() {
         installControlStripTray()
         presentModalStage()
         startHeartbeat()
         startWalking()
-        animator.set(state: .idle, animated: false)
     }
 
-    /// Drive the visible state. Called by U5's state machine in response to hook events.
-    /// v2: `tool` is the Claude Code tool name from PreToolUse — when present, the
-    /// animator routes to a tool-specific sprite (Bash → typing, Write/Edit →
-    /// building, Read → reading). Unknown tools and other events pass nil and use
-    /// the existing per-state pool round-robin.
-    func set(state: ClawdState, tool: String? = nil) {
-        animator.set(state: state, tool: tool)
+    /// Drive one mascot's visible state. `tool` is the Claude Code tool name
+    /// from PreToolUse; the animator uses it to pick a tool-specific sprite.
+    func set(state: ClawdState, tool: String? = nil, mascot id: String) {
+        mascots[id]?.animator.set(state: state, tool: tool)
+    }
+
+    /// Demo cycle: drive every mascot at once.
+    func setAll(state: ClawdState) {
+        for mascot in mascots.values { mascot.animator.set(state: state, tool: nil) }
+    }
+
+    func addMascot(id: String, colorSlot: Int, isSubagent: Bool) {
+        guard mascots[id] == nil, let container else { return }
+        let scale = isSubagent ? subagentScale : 1
+        let size = NSSize(width: clawdWidth * scale, height: clawdHeight * scale)
+        let mascot = Mascot(
+            size: size,
+            x: CGFloat.random(in: 0...(stageWidth - size.width)),
+            direction: Bool.random() ? 1 : -1,
+            // Slightly different speeds keep several mascots from marching in lockstep.
+            speed: CGFloat.random(in: 0.35...0.65)
+        )
+        let angle = Self.hueAngles[colorSlot % Self.hueAngles.count]
+        if angle != 0, let filter = CIFilter(name: "CIHueAdjust") {
+            filter.setValue(angle, forKey: kCIInputAngleKey)
+            mascot.imageView.layerUsesCoreImageFilters = true
+            mascot.imageView.contentFilters = [filter]
+        }
+        mascot.animator.set(state: .idle, animated: false)
+        layout(mascot)
+        mascot.imageView.alphaValue = 0
+        container.addSubview(mascot.imageView)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.3
+            mascot.imageView.animator().alphaValue = 1
+        }
+        mascots[id] = mascot
+        log("mascot + \(id) (slot \(colorSlot)\(isSubagent ? ", subagent" : ""), \(mascots.count) on stage)")
+    }
+
+    func removeMascot(id: String) {
+        guard let mascot = mascots.removeValue(forKey: id) else { return }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.3
+            mascot.imageView.animator().alphaValue = 0
+        }, completionHandler: {
+            mascot.imageView.removeFromSuperview()
+        })
+        log("mascot - \(id) (\(mascots.count) on stage)")
     }
 
     func cleanup() {
@@ -100,14 +156,7 @@ final class TouchBarController {
         // Dark navy — a "night sky" Clawd habitat, contrasts orange character well
         container.layer?.backgroundColor = NSColor(srgbRed: 0.10, green: 0.10, blue: 0.18, alpha: 1.0).cgColor
 
-        clawdX = (stageWidth - clawdWidth) / 2  // start centered horizontally
-        imageView.frame = NSRect(
-            x: clawdX,
-            y: clawdY + animator.currentYOffset,  // v2.4: per-sprite offset
-            width: clawdWidth,
-            height: clawdHeight
-        )
-        container.addSubview(imageView)
+        self.container = container
 
         stage.view = container
 
@@ -127,29 +176,42 @@ final class TouchBarController {
 
     // MARK: - Walking animation
 
-    /// Animates Clawd's horizontal position across the stage. Combined with the GIF's
-    /// own frame animation (auto-played via NSImageView.animates = true), gives the
-    /// impression of Clawd strolling left and right. Pattern adapted from
+    /// Animates each mascot's horizontal position across the stage. Combined with
+    /// the GIF's own frame animation (auto-played via NSImageView.animates = true),
+    /// gives the impression of Clawd strolling left and right. Pattern adapted from
     /// avatsaev/touchbar_nyancat's NyanCatCanvas.
     private func startWalking() {
         let timer = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            self.clawdX += self.walkSpeed * self.walkDirection
-            if self.clawdX >= self.stageWidth - self.clawdWidth {
-                self.clawdX = self.stageWidth - self.clawdWidth
-                self.walkDirection = -1
-            } else if self.clawdX <= 0 {
-                self.clawdX = 0
-                self.walkDirection = 1
+            for mascot in self.mascots.values {
+                mascot.x += mascot.speed * mascot.direction
+                let maxX = self.stageWidth - mascot.size.width
+                if mascot.x >= maxX {
+                    mascot.x = maxX
+                    mascot.direction = -1
+                } else if mascot.x <= 0 {
+                    mascot.x = 0
+                    mascot.direction = 1
+                }
+                self.layout(mascot)
             }
-            self.imageView.frame = NSRect(
-                x: self.clawdX,
-                y: self.clawdY + self.animator.currentYOffset,  // v2.4
-                width: self.clawdWidth, height: self.clawdHeight
-            )
         }
         RunLoop.main.add(timer, forMode: .common)
         walkTimer = timer
+    }
+
+    private func layout(_ mascot: Mascot) {
+        let scale = mascot.size.height / clawdHeight
+        mascot.imageView.frame = NSRect(
+            x: mascot.x,
+            y: mascot.animator.currentYOffset * scale,  // v2.4: per-sprite offset
+            width: mascot.size.width,
+            height: mascot.size.height
+        )
+    }
+
+    private func log(_ message: String) {
+        FileHandle.standardOutput.write(Data("clawd-touchbar: \(message)\n".utf8))
     }
 
     // MARK: - Heartbeat

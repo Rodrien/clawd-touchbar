@@ -148,10 +148,12 @@ final class OnboardingWindow: NSWindowController {
         instructionLabel.stringValue = OnboardingWindow.instructionText(variant: currentVariant)
     }
 
-    /// The 6 hook event types we handle. Public so tests and instruction text
-    /// can reference them without drift.
+    /// The hook event types we handle. Public so tests and instruction text
+    /// can reference them without drift. SessionEnd / SubagentStart /
+    /// SubagentStop drive per-session and per-subagent mascots.
     static let handledEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse",
-                                "PostToolUse", "Notification", "Stop"]
+                                "PostToolUse", "Notification", "Stop",
+                                "SessionEnd", "SubagentStart", "SubagentStop"]
 
     /// Human-readable instruction shown above the snippet. Tells the user what
     /// to do with what's in the box.
@@ -160,7 +162,7 @@ final class OnboardingWindow: NSWindowController {
         case .freshFile:
             return "Save the block below as ~/.claude/settings.json. If the file already exists, switch to “Add to existing” to avoid overwriting your config."
         case .mergeIntoExisting:
-            return "Add the entry below to each of these 6 events in your settings.json hooks: \(handledEvents.joined(separator: ", ")). If an event doesn't exist yet, add the key with this entry as its only matcher."
+            return "Add the entry below to each of these \(handledEvents.count) events in your settings.json hooks: \(handledEvents.joined(separator: ", ")). If an event doesn't exist yet, add the key with this entry as its only matcher."
         }
     }
 
@@ -168,7 +170,7 @@ final class OnboardingWindow: NSWindowController {
     /// by `JSONSerialization`. Public + static so tests can validate it without
     /// instantiating the window.
     ///
-    /// Fresh variant: full `{"hooks": {...}}` with all 6 event types pre-wired.
+    /// Fresh variant: full `{"hooks": {...}}` with every handled event type pre-wired.
     /// Merge variant: just the single matcher-group entry — user adds it to each
     /// event's array. Smaller and safer (can't accidentally clobber existing hooks).
     ///

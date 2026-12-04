@@ -11,6 +11,9 @@ enum HookEvent {
     case postToolUse(PostToolUse)
     case notification(Notification)
     case stop(Stop)
+    case sessionEnd(SessionEnd)
+    case subagentStart(SubagentLifecycle)
+    case subagentStop(SubagentLifecycle)
     case unknown(name: String)
 
     var name: String {
@@ -21,6 +24,9 @@ enum HookEvent {
         case .postToolUse: return "PostToolUse"
         case .notification: return "Notification"
         case .stop: return "Stop"
+        case .sessionEnd: return "SessionEnd"
+        case .subagentStart: return "SubagentStart"
+        case .subagentStop: return "SubagentStop"
         case .unknown(let n): return n
         }
     }
@@ -88,6 +94,24 @@ enum HookEvent {
         }
     }
 
+    struct SessionEnd: Codable {
+        let sessionId: String
+        let reason: String?
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+            case reason
+        }
+    }
+
+    /// Shared shape of SubagentStart / SubagentStop. Which subagent it is comes
+    /// from `HookContext.agentId`.
+    struct SubagentLifecycle: Codable {
+        let sessionId: String
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+        }
+    }
+
     /// Envelope used to peek at `hook_event_name` before decoding the full payload.
     private struct Envelope: Decodable {
         let hookEventName: String
@@ -107,7 +131,32 @@ enum HookEvent {
         case "PostToolUse":      return .postToolUse(try decoder.decode(PostToolUse.self, from: data))
         case "Notification":     return .notification(try decoder.decode(Notification.self, from: data))
         case "Stop":             return .stop(try decoder.decode(Stop.self, from: data))
+        case "SessionEnd":       return .sessionEnd(try decoder.decode(SessionEnd.self, from: data))
+        case "SubagentStart":    return .subagentStart(try decoder.decode(SubagentLifecycle.self, from: data))
+        case "SubagentStop":     return .subagentStop(try decoder.decode(SubagentLifecycle.self, from: data))
         default:                 return .unknown(name: envelope.hookEventName)
         }
+    }
+}
+
+/// Fields common to every hook payload that say *who* the event belongs to.
+/// `agentId` / `agentType` are present only on events fired from inside a
+/// subagent (Agent tool, forks, workflow agents); the parent session's own
+/// events omit them. Used to route each event to its own mascot.
+struct HookContext: Decodable, Equatable {
+    let sessionId: String
+    let agentId: String?
+    let agentType: String?
+    let cwd: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case agentId = "agent_id"
+        case agentType = "agent_type"
+        case cwd
+    }
+
+    static func parse(json data: Data) throws -> HookContext {
+        try JSONDecoder().decode(HookContext.self, from: data)
     }
 }
