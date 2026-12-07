@@ -19,13 +19,22 @@ final class TouchBarController: MascotStage {
     // 600pt keeps Clawd well clear of the Control Strip boundary at all times.
     private let stageWidth: CGFloat = 600
     private let stageHeight: CGFloat = 60     // modal allows past 30pt cap (verified up to 80pt)
-    // Clawd is smaller than the stage so sprite content that extends above his head
-    // (thought bubbles, alert "!", question "?") has room to render without
-    // clipping at the stage's top edge. v2.3: bumped to 52pt tall so the asking
-    // sprite's "?" symbol (which sits at the very top of its bounding box) doesn't
-    // get clipped at the imageView's top boundary.
+    /// Nominal footprint of one mascot: walking bounds and spacing. The sprite
+    /// itself is drawn at its own size (see `pointsPerSpritePixel`), centred on
+    /// this box and standing on the ground.
     private let clawdWidth: CGFloat = 60
     private let clawdHeight: CGFloat = 48
+    /// Every sprite is drawn at this many points per GIF pixel. All upstream
+    /// sprites draw Clawd at the same pixel size, so one fixed scale keeps him
+    /// the same size in every state. (Fitting each GIF to a box instead made
+    /// Clawd up to 1.7x bigger in prop-free sprites than in ones with bubbles or
+    /// confetti above his head.)
+    ///
+    /// 0.25 makes Clawd ~15pt tall. Only the bottom 30pt of the stage is visible
+    /// on the Touch Bar, and at this scale the props above his head (thought
+    /// bubble, asking lightbulb, waking "!", confetti) still fit; at 0.28+ they
+    /// start getting cut off. Chosen from Touch Bar captures of every state.
+    private let pointsPerSpritePixel: CGFloat = 0.25
     /// Subagent mascots render at this fraction of a session mascot's size.
     private let subagentScale: CGFloat = 0.75
 
@@ -298,14 +307,17 @@ final class TouchBarController: MascotStage {
         walkTimer = timer
     }
 
+    /// Sprite at fixed scale, standing on the ground (y = 0), centred on the
+    /// mascot's walking box and kept on stage. The image view matches the GIF's
+    /// aspect exactly, so there is no letterbox padding to compensate for.
     private func layout(_ mascot: Mascot) {
-        let scale = mascot.size.height / clawdHeight
-        mascot.imageView.frame = NSRect(
-            x: mascot.x,
-            y: mascot.animator.currentYOffset * scale,  // v2.4: per-sprite offset
-            width: mascot.size.width,
-            height: mascot.size.height
-        )
+        let scale = mascot.size.height / clawdHeight   // 1, or subagentScale
+        let pixels = mascot.animator.currentSpriteSize
+        let width = pixels.width * pointsPerSpritePixel * scale
+        let height = pixels.height * pointsPerSpritePixel * scale
+        let centerX = mascot.x + mascot.size.width / 2
+        let x = min(max(centerX - width / 2, 0), stageWidth - width)
+        mascot.imageView.frame = NSRect(x: x, y: 0, width: width, height: height)
     }
 
     private func log(_ message: String) {

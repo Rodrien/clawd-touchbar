@@ -23,7 +23,7 @@ clawd-touchbar uses a *pool* mapping: each state has 1–4 GIFs in a per-state s
 
 Each GIF is 302×300 pixels at source, cropped to its non-transparent union bounding box across all frames (typical result: 100–200 px on the shorter dimension, preserving the character at usable Touch Bar size). One sprite has been modified: `working/clawd-typing.gif` had a solid green `(0,255,0)` chroma-key background replaced with full transparency. No other edits to original animations.
 
-`sleeping/clawd-dozing.gif` has no upstream GIF. It was rendered here from upstream's `assets/svg/clawd-idle-doze.svg` (preserved as `Resources/upstream-svgs/clawd-idle-doze.svg`) with [`scripts/svg2gif.swift`](scripts/svg2gif.swift): one 4-second loop at 15 fps and the same scale as the other sprites, with the ground shadow hidden and transparent headroom added above so it renders at the same size as the rest. The animation itself is unchanged.
+`sleeping/clawd-dozing.gif` has no upstream GIF. It was rendered here from upstream's `assets/svg/clawd-idle-doze.svg` (preserved as `Resources/upstream-svgs/clawd-idle-doze.svg`) with [`scripts/svg2gif.swift`](scripts/svg2gif.swift): one 4-second loop at 15 fps at the same pixel scale as the other sprites, with the ground shadow hidden. The animation itself is unchanged.
 
 For traceability, the original SVG sources (from which the upstream author generated these GIFs) are preserved in `Resources/upstream-svgs/`. `clawd-conducting` is GIF-only in the upstream and has no SVG source.
 

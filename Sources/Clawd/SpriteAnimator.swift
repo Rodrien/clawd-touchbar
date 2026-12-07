@@ -41,32 +41,10 @@ final class SpriteAnimator {
         .asking:   "notification/clawd-notification.gif",
     ]
 
-    /// v2.4: Per-sprite vertical offset in points. Compensates for sprites whose
-    /// source aspect ratio doesn't match the imageView's, leaving asymmetric
-    /// padding when `.resizeAspect` doesn't center cleanly. Positive shifts up,
-    /// negative shifts down (standard NSView coords). Keyed by filename only —
-    /// filenames are unique across the bundle.
-    private static let spriteYOffsets: [String: CGFloat] = [
-        // 164x93 (aspect 1.76) is much wider than the imageView; scaled image is
-        // ~60x34 in a 60x48 frame, with 14pt vertical padding. Layer rendering
-        // top-aligns it, leaving the empty padding visible at the bottom. Shift
-        // the imageView down to push the image into the container's lower half.
-        "clawd-headphones-groove.gif": -6,
-        // The juggling balls reach the top edge of the source's union bounding box.
-        // On the Touch Bar's small render, the balls land at the imageView's top
-        // and get clipped. Shift the imageView down so the balls have headroom.
-        "clawd-conducting.gif": -6,
-        // The thinking pose's top (thought bubble / hand to chin) reaches the top
-        // edge of the source's bounding box; same clipping pattern as conducting.
-        "clawd-thinking.gif": -6,
-        // The lightbulb above Clawd's head gets clipped at the imageView's top
-        // — same pattern. Used for the asking state.
-        "clawd-notification.gif": -6,
-    ]
-
-    /// Read by TouchBarController each walk-timer tick to apply per-sprite Y offset.
-    /// Updated whenever set(state:tool:) picks a new sprite.
-    private(set) var currentYOffset: CGFloat = 0
+    /// Pixel size of the GIF on screen now. TouchBarController draws every
+    /// sprite at one fixed scale (points per GIF pixel) so Clawd is the same size
+    /// in every state, whatever props each GIF has around him.
+    private(set) var currentSpriteSize: NSSize = .zero
 
     init(imageView: NSImageView) {
         self.imageView = imageView
@@ -99,11 +77,10 @@ final class SpriteAnimator {
             return
         }
 
-        // v2.4: per-sprite Y offset — updated before the image is set so the
-        // walk timer's next tick (within ~30ms) picks up the new offset.
-        currentYOffset = Self.spriteYOffsets[url.lastPathComponent] ?? 0
-
         guard let img = image(at: url) else { return }
+        // Updated before the image is set so the walk timer's next tick (within
+        // ~30ms) lays the view out at the new sprite's size.
+        currentSpriteSize = img.size
 
         if animated, currentState != nil {
             let transition = CATransition()

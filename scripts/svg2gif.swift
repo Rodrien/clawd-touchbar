@@ -3,24 +3,22 @@
 // Resources/sprites/ were produced. Ground shadows are hidden.
 //
 // usage: swiftc -O -o /tmp/svg2gif scripts/svg2gif.swift
-//        /tmp/svg2gif <in.svg> <out.gif> <startSeconds> <durationSeconds> [fps=15] [size=152] [minHeight=0]
+//        /tmp/svg2gif <in.svg> <out.gif> <startSeconds> <durationSeconds> [fps=15] [size=152]
 //
 // - start/duration pick the loop: skip one-shot intros by starting after them.
-// - size 152 matches the scale of the existing sprites.
-// - minHeight pads transparent headroom above a short sprite so it renders at
-//   the same scale as the others (the Touch Bar fits each GIF into 60x48pt).
+// - size 152 matches the pixel scale of the existing sprites, which matters:
+//   the Touch Bar draws every GIF at one fixed points-per-pixel scale.
 import AppKit
 import WebKit
 import ImageIO
 import UniformTypeIdentifiers
 
 let args = CommandLine.arguments
-guard args.count >= 5 else { print("usage: svg2gif in.svg out.gif start duration [fps] [size] [minHeight]"); exit(2) }
+guard args.count >= 5 else { print("usage: svg2gif in.svg out.gif start duration [fps] [size]"); exit(2) }
 let inPath = args[1], outPath = args[2]
 let start = Double(args[3])!, duration = Double(args[4])!
 let fps = args.count > 5 ? Double(args[5])! : 15
 let size = args.count > 6 ? CGFloat(Double(args[6])!) : 152
-let minHeight = args.count > 7 ? Int(args[7])! : 0
 
 var svg = try! String(contentsOfFile: inPath, encoding: .utf8)
 // Force the render size; hide ground shadows (the shipped GIFs have none).
@@ -78,11 +76,7 @@ final class Renderer: NSObject, WKNavigationDelegate {
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) } }
             bitmaps.append(px)
         }
-        // Extend the crop upwards (top-left origin) for headroom; the render
-        // canvas is transparent there.
-        let height = max(maxY - minY + 1, minHeight)
-        let top = max(0, maxY + 1 - height)
-        let crop = CGRect(x: minX, y: top, width: maxX - minX + 1, height: maxY + 1 - top)
+        let crop = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
         let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: outPath) as CFURL, UTType.gif.identifier as CFString, frames.count, nil)!
         CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
         let delay = 1.0 / fps
