@@ -27,6 +27,8 @@ final class SpriteAnimator {
         "Write": "working/clawd-building.gif",
         "Edit":  "working/clawd-building.gif",
         "Read":  "idle/clawd-idle-reading.gif",
+        // Context compaction (PreCompact): tidying up the conversation.
+        StateMachine.compactTool: "working/clawd-sweeping.gif",
     ]
 
     /// v2: States that always show one specific sprite, bypassing the per-state

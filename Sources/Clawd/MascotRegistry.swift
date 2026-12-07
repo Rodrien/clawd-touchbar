@@ -54,6 +54,8 @@ final class MascotRegistry {
         let machine: StateMachine
         var lastEvent: Date
         var leaving = false
+        /// Tool named by the latest transition (PreToolUse / PermissionRequest).
+        var lastTool: String?
         init(machine: StateMachine, lastEvent: Date) {
             self.machine = machine
             self.lastEvent = lastEvent
@@ -65,6 +67,7 @@ final class MascotRegistry {
     private let now: () -> Date
     private var entries: [Key: Entry] = [:]
     private var colorSlots: [String: Int] = [:]   // session id → slot
+    private var sessionCwds: [String: String] = [:]  // session id → latest cwd
     private var placeholderShown = false
     private var sweepTimer: DispatchSourceTimer?
 
@@ -75,6 +78,59 @@ final class MascotRegistry {
     }
 
     var liveMascotIds: [String] { entries.keys.map(\.id).sorted() }
+
+    /// Called whenever a mascot appears, leaves, or changes state, so the menu
+    /// bar can track who needs attention.
+    var onChange: (() -> Void)?
+
+    /// One row per live session, in colour-slot order (stage order of arrival).
+    struct SessionSummary: Equatable {
+        let mascotId: String
+        let cwd: String?
+        let state: ClawdState
+        let tool: String?
+        let colorSlot: Int
+        let subagents: Int
+    }
+
+    var sessions: [SessionSummary] {
+        let bySession = Dictionary(grouping: entries, by: { $0.key.session })
+        return bySession.compactMap { session, group -> SessionSummary? in
+            // The session's own mascot speaks for it; if we've only heard from
+            // its subagents so far, the first of those stands in.
+            guard let lead = group.first(where: { $0.key.agent == nil })
+                ?? group.min(by: { $0.key.id < $1.key.id }) else { return nil }
+            return SessionSummary(
+                mascotId: lead.key.id,
+                cwd: sessionCwds[session],
+                state: lead.value.machine.currentState,
+                tool: lead.value.lastTool,
+                colorSlot: colorSlots[session] ?? 0,
+                subagents: group.filter { $0.key.agent != nil }.count
+            )
+        }
+        .sorted { $0.colorSlot < $1.colorSlot }
+    }
+
+    var needsAttention: Bool { attentionCount > 0 }
+
+    /// Makes the stage match the registry: adds any missing mascot (the stage
+    /// ignores ones it already has) and re-sends every current state. Used after
+    /// the demo cycle has been driving them all, and when the Touch Bar stage is
+    /// rebuilt after menu-bar-only mode.
+    func syncStage() {
+        for (key, entry) in entries {
+            stage?.addMascot(id: key.id, colorSlot: colorSlots[key.session] ?? 0, isSubagent: key.agent != nil)
+            stage?.set(state: entry.machine.currentState, tool: entry.lastTool, mascot: key.id)
+        }
+        if placeholderShown {
+            stage?.addMascot(id: Self.placeholderId, colorSlot: 0, isSubagent: false)
+            stage?.set(state: .sleeping, tool: nil, mascot: Self.placeholderId)
+        }
+    }
+
+    /// Sessions currently asking for input (permission, question, plan).
+    var attentionCount: Int { sessions.filter { $0.state == .asking }.count }
 
     func start() {
         showPlaceholderIfEmpty()
@@ -92,10 +148,15 @@ final class MascotRegistry {
 
     func handle(event: HookEvent, context: HookContext) {
         let key = Key(session: context.sessionId, agent: context.agentId)
-
         if case .sessionEnd = event {
             removeSession(context.sessionId)
             return
+        }
+        // Subagents may run in their own worktree; the parent's cwd is the one
+        // that identifies its terminal, so only use theirs as a first guess.
+        if let cwd = context.cwd, !cwd.isEmpty,
+           context.agentId == nil || sessionCwds[context.sessionId] == nil {
+            sessionCwds[context.sessionId] = cwd
         }
 
         let entry = entries[key] ?? addEntry(for: key)
@@ -110,6 +171,27 @@ final class MascotRegistry {
         default: finished = false
         }
         if finished { scheduleFarewell(key) }
+    }
+
+    /// Working directory to jump to when the Touch Bar is tapped. A tapped
+    /// mascot resolves to its session (subagents to their parent). A tap that
+    /// misses every mascot picks the session that most needs the user: one
+    /// asking for input, then one that just finished, then any lone session.
+    func focusTarget(tappedMascot id: String?) -> String? {
+        if let id, let key = entries.keys.first(where: { $0.id == id }),
+           let cwd = sessionCwds[key.session] {
+            return cwd
+        }
+        let sessions = entries.filter { $0.key.agent == nil }
+        for wanted in [ClawdState.asking, .error, .awaiting] {
+            if let hit = sessions.first(where: { $0.value.machine.currentState == wanted }),
+               let cwd = sessionCwds[hit.key.session] {
+                return cwd
+            }
+        }
+        let live = Set(entries.keys.map(\.session))
+        if live.count == 1, let only = live.first { return sessionCwds[only] }
+        return nil
     }
 
     /// Evicts mascots that have gone quiet. Exposed for tests.
@@ -136,7 +218,10 @@ final class MascotRegistry {
         hidePlaceholder()
         let id = key.id
         let machine = StateMachine(timings: timings.machine) { [weak self] state, tool in
-            self?.stage?.set(state: state, tool: tool, mascot: id)
+            guard let self else { return }
+            self.entries[key]?.lastTool = tool
+            self.stage?.set(state: state, tool: tool, mascot: id)
+            self.onChange?()
         }
         let entry = Entry(machine: machine, lastEvent: now())
         entries[key] = entry
@@ -165,8 +250,10 @@ final class MascotRegistry {
         stage?.removeMascot(id: key.id)
         if !entries.keys.contains(where: { $0.session == key.session }) {
             colorSlots[key.session] = nil
+            sessionCwds[key.session] = nil
         }
         showPlaceholderIfEmpty()
+        onChange?()
     }
 
     /// Lowest slot not held by another live session, so the first session keeps

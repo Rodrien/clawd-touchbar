@@ -37,8 +37,8 @@ final class MascotRegistryTests: XCTestCase {
         super.tearDown()
     }
 
-    private func ctx(_ session: String, _ agent: String? = nil) -> HookContext {
-        HookContext(sessionId: session, agentId: agent, agentType: agent == nil ? nil : "Explore", cwd: nil)
+    private func ctx(_ session: String, _ agent: String? = nil, cwd: String? = nil) -> HookContext {
+        HookContext(sessionId: session, agentId: agent, agentType: agent == nil ? nil : "Explore", cwd: cwd)
     }
     private func pre(_ s: String, _ tool: String, _ id: String) -> HookEvent {
         .preToolUse(.init(sessionId: s, toolName: tool, toolUseId: id))
@@ -104,6 +104,97 @@ final class MascotRegistryTests: XCTestCase {
         XCTAssertTrue(sm.hasPendingTool)
         sm.handle(event: .stop(.init(sessionId: "x", stopHookActive: nil)))
         XCTAssertEqual(states.last, .error)
+    }
+
+    // MARK: - Tap to jump
+
+    func testFocusTarget_tappedMascotResolvesToItsSession_subagentToParent() {
+        registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
+        registry.handle(event: pre("B", "Bash", "b1"), context: ctx("B", cwd: "/repo/b"))
+        registry.handle(event: pre("B", "Read", "x1"), context: ctx("B", "ag", cwd: "/repo/b/.worktrees/w"))
+        XCTAssertEqual(registry.focusTarget(tappedMascot: "A"), "/repo/a")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: "B/ag"), "/repo/b", "subagent cwd must not replace parent's")
+    }
+
+    func testFocusTarget_missPrefersSessionAskingForInput() {
+        registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
+        registry.handle(event: .stop(.init(sessionId: "B", stopHookActive: nil)), context: ctx("B", cwd: "/repo/b"))
+        registry.handle(event: .permissionRequest(.init(sessionId: "C", toolName: "Bash")), context: ctx("C", cwd: "/repo/c"))
+        XCTAssertEqual(registry.focusTarget(tappedMascot: nil), "/repo/c")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: MascotRegistry.placeholderId), "/repo/c")
+    }
+
+    func testFocusTarget_missWithNothingWaiting_onlyResolvesALoneSession() {
+        XCTAssertNil(registry.focusTarget(tappedMascot: nil))
+        registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
+        XCTAssertEqual(registry.focusTarget(tappedMascot: nil), "/repo/a")
+        registry.handle(event: pre("B", "Bash", "b1"), context: ctx("B", cwd: "/repo/b"))
+        XCTAssertNil(registry.focusTarget(tappedMascot: nil), "two busy sessions: ambiguous")
+    }
+
+    // MARK: - Menu bar summary
+
+    func testSessions_summariseEachSessionWithSubagentCountAndAttention() {
+        var changes = 0
+        registry.onChange = { changes += 1 }
+        registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
+        registry.handle(event: pre("A", "Read", "x1"), context: ctx("A", "ag1", cwd: "/repo/a"))
+        registry.handle(event: pre("A", "Read", "x2"), context: ctx("A", "ag2", cwd: "/repo/a"))
+        registry.handle(event: .permissionRequest(.init(sessionId: "B", toolName: "Edit")), context: ctx("B", cwd: "/repo/b"))
+
+        XCTAssertEqual(registry.sessions, [
+            .init(mascotId: "A", cwd: "/repo/a", state: .working, tool: "Bash", colorSlot: 0, subagents: 2),
+            .init(mascotId: "B", cwd: "/repo/b", state: .asking, tool: "Edit", colorSlot: 1, subagents: 0),
+        ])
+        XCTAssertTrue(registry.needsAttention)
+        XCTAssertGreaterThan(changes, 0)
+
+        let before = changes
+        registry.handle(event: .sessionEnd(.init(sessionId: "B", reason: nil)), context: ctx("B"))
+        XCTAssertFalse(registry.needsAttention)
+        XCTAssertGreaterThan(changes, before, "removal must notify the menu")
+    }
+
+    func testDescribe_readsNaturallyForMenu() {
+        XCTAssertEqual(StatusMenu.describe(.working, tool: "Bash"), "working · Bash")
+        XCTAssertEqual(StatusMenu.describe(.working, tool: StateMachine.compactTool), "compacting")
+        XCTAssertEqual(StatusMenu.describe(.asking, tool: nil), "needs you")
+        XCTAssertEqual(StatusMenu.describe(.awaiting, tool: nil), "your turn")
+    }
+
+    // MARK: - Menu-bar-only mode
+
+    func testSyncStage_rebuildsEveryMascotWithCurrentState_afterStageWasEmptied() {
+        registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
+        registry.handle(event: pre("A", "Read", "x1"), context: ctx("A", "ag", cwd: "/repo/a"))
+        registry.handle(event: .permissionRequest(.init(sessionId: "B", toolName: "Edit")), context: ctx("B", cwd: "/repo/b"))
+
+        // Menu-bar-only: the stage is torn down while the registry keeps going.
+        stage.live.removeAll(); stage.states.removeAll(); stage.slots.removeAll()
+        registry.syncStage()
+
+        XCTAssertEqual(stage.live, ["A", "A/ag", "B"])
+        XCTAssertEqual(stage.states["A"], .working)
+        XCTAssertEqual(stage.states["B"], .asking)
+        XCTAssertEqual(stage.slots["A/ag"], stage.slots["A"], "subagent keeps its parent's colour")
+        XCTAssertEqual(registry.attentionCount, 1)
+    }
+
+    func testSyncStage_restoresPlaceholderWhenNothingIsLive() {
+        stage.live.removeAll(); stage.states.removeAll()
+        registry.syncStage()
+        XCTAssertEqual(stage.live, [MascotRegistry.placeholderId])
+        XCTAssertEqual(stage.states[MascotRegistry.placeholderId], .sleeping)
+    }
+
+    func testPreferredDisplayMode_defaultsToTouchBar_andPersists() {
+        let key = "displayMode"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertEqual(Preferences.preferredDisplayMode, .touchBar)
+        Preferences.preferredDisplayMode = .menuBarOnly
+        XCTAssertEqual(Preferences.preferredDisplayMode, .menuBarOnly)
     }
 }
 #endif

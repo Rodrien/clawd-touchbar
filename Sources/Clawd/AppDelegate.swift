@@ -5,26 +5,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoIndex = 0
     private var onboardingWindow: OnboardingWindow?
     private lazy var registry = MascotRegistry(stage: TouchBarController.shared)
+    private var statusMenu: StatusMenu?
+
+    /// Touch Bar hardware present. `CLAWD_SIMULATE_NO_TOUCHBAR=1` pretends it
+    /// isn't, to try the menu-bar-only path on a Touch Bar Mac.
+    private let hasTouchBar = HardwareDetection.touchBarPresent()
+        && ProcessInfo.processInfo.environment["CLAWD_SIMULATE_NO_TOUCHBAR"] == nil
+
+    /// The user's choice, except that Macs without a Touch Bar are always
+    /// menu-bar-only.
+    private var effectiveDisplayMode: DisplayMode {
+        hasTouchBar ? Preferences.preferredDisplayMode : .menuBarOnly
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard HardwareDetection.touchBarPresent() else {
-            FileHandle.standardError.write(Data(
-                "clawd-touchbar: no Touch Bar detected on this Mac. Exiting cleanly.\n".utf8
-            ))
-            NSApp.terminate(nil)
-            return
-        }
+        log(hasTouchBar
+            ? "Touch Bar detected. One Clawd per live session and subagent."
+            : "no Touch Bar on this Mac: running menu-bar-only.")
 
-        FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Touch Bar detected. Installing modal stage + Control Strip anchor.\n".utf8
-        ))
-
-        TouchBarController.shared.install()
-
-        FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Touch Bar stage installed. One Clawd per live session and subagent.\n".utf8
-        ))
+        // Start the registry before the stage exists: in menu-bar-only mode it
+        // still tracks every session for the menu, and the stage catches up via
+        // syncStage() whenever it is installed.
         registry.start()
+        applyDisplayMode()
 
         // Wire the hook listener through the mascot registry, which routes each
         // event to the state machine of its own session or subagent (U5 timing
@@ -37,14 +40,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         HookListener.shared.start()
 
+        // Tap a Clawd to jump to its session's terminal; tap empty stage to
+        // jump to whichever session is waiting on you.
+        TouchBarController.shared.onTap = { [weak self] mascotId in
+            guard let self else { return }
+            guard let cwd = self.registry.focusTarget(tappedMascot: mascotId) else {
+                FileHandle.standardOutput.write(Data("clawd-touchbar: tap -> no session to focus\n".utf8))
+                return
+            }
+            self.focusSession(cwd: cwd)
+        }
+
+        let menu = StatusMenu(hooks: .init(
+            sessions: { [weak self] in self?.registry.sessions ?? [] },
+            focus: { [weak self] cwd in self?.focusSession(cwd: cwd) },
+            showSetup: { [weak self] in self?.showOnboarding() },
+            isDemoRunning: { [weak self] in self?.demoTimer != nil },
+            setDemoRunning: { [weak self] on in on ? self?.startDemoCycle() : self?.stopDemoCycle() },
+            hasTouchBar: hasTouchBar,
+            displayMode: { [weak self] in self?.effectiveDisplayMode ?? .menuBarOnly },
+            setDisplayMode: { [weak self] mode in self?.setDisplayMode(mode) }
+        ))
+        statusMenu = menu
+        registry.onChange = { [weak self, weak menu] in
+            guard let self else { return }
+            menu?.refresh(attentionCount: self.registry.attentionCount)
+        }
+
         // First-launch onboarding (U6). Gated on UserDefaults so it never appears again
         // after the user wires settings.json and a real hook event arrives.
         if OnboardingWindow.shouldShowOnLaunch() {
-            let window = OnboardingWindow()
-            window.showWindow(nil)
-            window.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            onboardingWindow = window
+            showOnboarding()
             FileHandle.standardOutput.write(Data(
                 "clawd-touchbar: first launch — onboarding window shown.\n".utf8
             ))
@@ -66,7 +92,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
 
+    private func setDisplayMode(_ mode: DisplayMode) {
+        guard hasTouchBar, mode != effectiveDisplayMode else { return }
+        Preferences.preferredDisplayMode = mode
+        applyDisplayMode()
+    }
+
+    /// Installs or tears down the Touch Bar stage to match the display mode.
+    /// Safe to call repeatedly.
+    private func applyDisplayMode() {
+        let stage = TouchBarController.shared
+        switch effectiveDisplayMode {
+        case .touchBar:
+            guard !stage.isInstalled else { return }
+            stage.install()
+            registry.syncStage()
+            log("display: Touch Bar stage installed")
+        case .menuBarOnly:
+            stopDemoCycle()   // it only drives Touch Bar mascots
+            guard stage.isInstalled else { return }
+            stage.uninstall()
+            log("display: menu bar only, Touch Bar handed back")
+        }
+    }
+
+    private func log(_ message: String) {
+        FileHandle.standardOutput.write(Data("clawd-touchbar: \(message)\n".utf8))
+    }
+
+    /// Bring the terminal hosting the session in `cwd` to the front.
+    private func focusSession(cwd: String) {
+        // libproc scans every process; keep it off the main thread.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let app = SessionFocuser.hostingApp(forSessionIn: cwd)
+            DispatchQueue.main.async {
+                let name = app.map { $0.localizedName ?? "?" } ?? "nothing (no terminal app found)"
+                FileHandle.standardOutput.write(Data("clawd-touchbar: focus \(name) for \(cwd)\n".utf8))
+                if let app { SessionFocuser.activate(app) }
+            }
+        }
+    }
+
+    /// Setup window with the hooks snippet. Shown on first launch, and on demand
+    /// from the menu bar.
+    private func showOnboarding() {
+        let window = onboardingWindow ?? OnboardingWindow()
+        onboardingWindow = window
+        window.showWindow(nil)
+        window.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func stopDemoCycle() {
+        guard demoTimer != nil else { return }
+        demoTimer?.invalidate()
+        demoTimer = nil
+        registry.syncStage()
+        FileHandle.standardOutput.write(Data("clawd-touchbar: demo cycle stopped.\n".utf8))
+    }
+
     private func startDemoCycle() {
+        guard demoTimer == nil, effectiveDisplayMode == .touchBar else { return }
         FileHandle.standardOutput.write(Data(
             "clawd-touchbar: CLAWD_DEMO_CYCLE set — cycling all 8 states every 2s.\n".utf8
         ))

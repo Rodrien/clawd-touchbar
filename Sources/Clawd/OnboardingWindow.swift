@@ -55,7 +55,7 @@ final class OnboardingWindow: NSWindowController {
     }
 
     convenience init() {
-        let frame = NSRect(x: 0, y: 0, width: 560, height: 520)
+        let frame = NSRect(x: 0, y: 0, width: 560, height: 560)
         let style: NSWindow.StyleMask = [.titled, .closable]
         let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         window.title = "clawd-touchbar — one more step"
@@ -80,14 +80,14 @@ final class OnboardingWindow: NSWindowController {
 
         let heading = NSTextField(labelWithString: "Connect to Claude Code")
         heading.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
-        heading.frame = NSRect(x: 24, y: 472, width: 512, height: 28)
+        heading.frame = NSRect(x: 24, y: 512, width: 512, height: 28)
         content.addSubview(heading)
 
         let body = NSTextField(wrappingLabelWithString:
-            "Paste this into ~/.claude/settings.json, save the file, and send a message in any claude session. Clawd will react and this window will close automatically.")
+            "Paste this into ~/.claude/settings.json, save the file, and send a message in any claude session. Clawd will react, and this window will confirm the connection.")
         body.font = NSFont.systemFont(ofSize: 13)
         body.textColor = .secondaryLabelColor
-        body.frame = NSRect(x: 24, y: 422, width: 512, height: 42)
+        body.frame = NSRect(x: 24, y: 462, width: 512, height: 42)
         content.addSubview(body)
 
         variantSegment = NSSegmentedControl(labels: ["Fresh file", "Add to existing"],
@@ -96,16 +96,17 @@ final class OnboardingWindow: NSWindowController {
                                             action: #selector(variantChanged))
         let defaultVariant = OnboardingWindow.detectDefaultVariant()
         variantSegment.selectedSegment = (defaultVariant == .freshFile) ? 0 : 1
-        variantSegment.frame = NSRect(x: 24, y: 386, width: 280, height: 26)
+        variantSegment.frame = NSRect(x: 24, y: 426, width: 280, height: 26)
         content.addSubview(variantSegment)
 
         instructionLabel = NSTextField(wrappingLabelWithString: "")
         instructionLabel.font = NSFont.systemFont(ofSize: 12)
         instructionLabel.textColor = .secondaryLabelColor
-        instructionLabel.frame = NSRect(x: 24, y: 348, width: 512, height: 32)
+        // Four lines: the merge instructions list all 14 hook events.
+        instructionLabel.frame = NSRect(x: 24, y: 354, width: 512, height: 64)
         content.addSubview(instructionLabel)
 
-        let scroll = NSScrollView(frame: NSRect(x: 24, y: 108, width: 512, height: 232))
+        let scroll = NSScrollView(frame: NSRect(x: 24, y: 108, width: 512, height: 238))
         scroll.borderType = .lineBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = false
@@ -115,7 +116,11 @@ final class OnboardingWindow: NSWindowController {
         snippetView.isRichText = false
         snippetView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         snippetView.textContainerInset = NSSize(width: 8, height: 8)
-        snippetView.backgroundColor = NSColor(white: 0.97, alpha: 1.0)
+        // Semantic colours so the snippet stays readable in Dark Mode (a fixed
+        // light background left white text on near-white).
+        snippetView.backgroundColor = .textBackgroundColor
+        snippetView.textColor = .textColor
+        snippetView.drawsBackground = true
         scroll.documentView = snippetView
         content.addSubview(scroll)
 
@@ -145,15 +150,19 @@ final class OnboardingWindow: NSWindowController {
 
     private func refreshSnippet() {
         snippetView.string = OnboardingWindow.snippetForClipboard(variant: currentVariant)
+        snippetView.textColor = .textColor
         instructionLabel.stringValue = OnboardingWindow.instructionText(variant: currentVariant)
     }
 
     /// The hook event types we handle. Public so tests and instruction text
     /// can reference them without drift. SessionEnd / SubagentStart /
-    /// SubagentStop drive per-session and per-subagent mascots.
+    /// SubagentStop drive per-session and per-subagent mascots; the failure,
+    /// permission and compaction events sharpen the error / asking / working cues.
     static let handledEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse",
                                 "PostToolUse", "Notification", "Stop",
-                                "SessionEnd", "SubagentStart", "SubagentStop"]
+                                "SessionEnd", "SubagentStart", "SubagentStop",
+                                "PostToolUseFailure", "StopFailure", "PermissionRequest",
+                                "PreCompact", "PostCompact"]
 
     /// Human-readable instruction shown above the snippet. Tells the user what
     /// to do with what's in the box.
@@ -162,7 +171,7 @@ final class OnboardingWindow: NSWindowController {
         case .freshFile:
             return "Save the block below as ~/.claude/settings.json. If the file already exists, switch to “Add to existing” to avoid overwriting your config."
         case .mergeIntoExisting:
-            return "Add the entry below to each of these \(handledEvents.count) events in your settings.json hooks: \(handledEvents.joined(separator: ", ")). If an event doesn't exist yet, add the key with this entry as its only matcher."
+            return "Merge this entry into each of these \(handledEvents.count) events under \"hooks\" in settings.json, adding any that are missing: \(handledEvents.joined(separator: ", "))."
         }
     }
 
@@ -203,7 +212,7 @@ final class OnboardingWindow: NSWindowController {
 
         let pretty = (try? JSONSerialization.data(
             withJSONObject: payload,
-            options: [.prettyPrinted, .sortedKeys]
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         )).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         return pretty
     }
@@ -240,9 +249,12 @@ final class OnboardingWindow: NSWindowController {
         }
     }
 
+    /// Also runs when the window is reopened from the menu bar after setup is
+    /// done, so the label reflects that hooks are still arriving.
     private func markConnected() {
-        guard !UserDefaults.standard.bool(forKey: OnboardingWindow.userDefaultsKey) else { return }
-        UserDefaults.standard.set(true, forKey: OnboardingWindow.userDefaultsKey)
+        if !UserDefaults.standard.bool(forKey: OnboardingWindow.userDefaultsKey) {
+            UserDefaults.standard.set(true, forKey: OnboardingWindow.userDefaultsKey)
+        }
         statusLabel.stringValue = "✓ Connected! Clawd is now reacting to Claude Code."
         statusLabel.textColor = .systemGreen
         dismissButton.isHidden = false

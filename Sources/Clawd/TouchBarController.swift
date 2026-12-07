@@ -31,7 +31,7 @@ final class TouchBarController: MascotStage {
 
     /// CIHueAdjust angles (radians) per colour slot. Slot 0 keeps Clawd's own
     /// orange; the rest are spread so neighbouring slots read as distinct.
-    private static let hueAngles: [CGFloat] = [0, 2.4, -2.0, 1.2, -0.9, 3.1, 0.6, -1.4]
+    static let hueAngles: [CGFloat] = [0, 2.4, -2.0, 1.2, -0.9, 3.1, 0.6, -1.4]
 
     /// One walking Clawd on the stage.
     private final class Mascot {
@@ -53,11 +53,49 @@ final class TouchBarController: MascotStage {
     private var container: NSView?
     private var mascots: [String: Mascot] = [:]
 
+    /// Called on a tap anywhere on the stage, with the id of the mascot under
+    /// the finger, or nil if the tap missed them all.
+    var onTap: ((String?) -> Void)?
+    private var tapTarget: TapTarget?
+    private var trayTapTarget: TapTarget?
+
+    /// True while the stage is dismissed and the Touch Bar belongs to the
+    /// focused app again. Hook events keep updating mascots in the background.
+    private(set) var isPaused = false
+    var onPauseChange: ((Bool) -> Void)?
+    /// Extra horizontal reach around each mascot: they are small and moving.
+    private let tapSlop: CGFloat = 14
+
+    /// NSGestureRecognizer needs an NSObject target; this keeps the controller
+    /// a plain class.
+    private final class TapTarget: NSObject {
+        let handler: (NSGestureRecognizer) -> Void
+        init(_ handler: @escaping (NSGestureRecognizer) -> Void) { self.handler = handler }
+        @objc func fire(_ recognizer: NSGestureRecognizer) { handler(recognizer) }
+    }
+
+    /// True while the stage owns the Touch Bar (or is merely paused). False in
+    /// menu-bar-only mode, when every call below is a harmless no-op.
+    var isInstalled: Bool { container != nil }
+
     func install() {
+        guard !isInstalled else { return }
         installControlStripTray()
         presentModalStage()
         startHeartbeat()
         startWalking()
+    }
+
+    /// Tears the stage down completely (menu-bar-only mode). The registry keeps
+    /// tracking sessions; `install()` plus a registry `syncStage()` brings every
+    /// mascot back.
+    func uninstall() {
+        guard isInstalled else { return }
+        cleanup()
+        for mascot in mascots.values { mascot.imageView.removeFromSuperview() }
+        mascots.removeAll()
+        container = nil
+        isPaused = false
     }
 
     /// Drive one mascot's visible state. `tool` is the Claude Code tool name
@@ -111,6 +149,21 @@ final class TouchBarController: MascotStage {
         log("mascot - \(id) (\(mascots.count) on stage)")
     }
 
+    /// Hand the Touch Bar back to the focused app (Safari tabs, QuickType, ...)
+    /// or take it over again. Also toggled by tapping the Control Strip square.
+    func setPaused(_ paused: Bool) {
+        guard paused != isPaused, let bar = modalTouchBar else { return }
+        isPaused = paused
+        if paused {
+            NSTouchBarPrivate.dismissSystemModal(touchBar: bar)
+        } else {
+            NSTouchBarPrivate.presentSystemModal(touchBar: bar, placement: 0, systemTrayItemIdentifier: trayIdentifier)
+        }
+        trayItem?.view.alphaValue = paused ? 0.45 : 1
+        log(paused ? "paused: Touch Bar handed back" : "resumed: stage presented")
+        onPauseChange?(paused)
+    }
+
     func cleanup() {
         heartbeatTimer?.invalidate(); heartbeatTimer = nil
         walkTimer?.invalidate(); walkTimer = nil
@@ -122,6 +175,7 @@ final class TouchBarController: MascotStage {
             DFRElementSetControlStripPresenceForIdentifier(trayIdentifier.rawValue as NSString, false)
         }
         trayItem = nil
+        trayTapTarget = nil
         modalTouchBar = nil
     }
 
@@ -137,6 +191,15 @@ final class TouchBarController: MascotStage {
         view.layer?.backgroundColor = NSColor.systemOrange.cgColor
         view.layer?.cornerRadius = 4
         item.view = view
+
+        let target = TapTarget { [weak self] _ in
+            guard let self else { return }
+            self.setPaused(!self.isPaused)
+        }
+        let tap = NSClickGestureRecognizer(target: target, action: #selector(TapTarget.fire(_:)))
+        tap.allowedTouchTypes = .direct
+        view.addGestureRecognizer(tap)
+        trayTapTarget = target
 
         NSTouchBarItemPrivate.addSystemTrayItem(item)
         DFRElementSetControlStripPresenceForIdentifier(trayIdentifier.rawValue as NSString, true)
@@ -158,6 +221,12 @@ final class TouchBarController: MascotStage {
 
         self.container = container
 
+        let target = TapTarget { [weak self] recognizer in self?.handleTap(recognizer) }
+        let tap = NSClickGestureRecognizer(target: target, action: #selector(TapTarget.fire(_:)))
+        tap.allowedTouchTypes = .direct
+        container.addGestureRecognizer(tap)
+        tapTarget = target
+
         stage.view = container
 
         let bar = NSTouchBar()
@@ -172,6 +241,35 @@ final class TouchBarController: MascotStage {
             placement: 0,
             systemTrayItemIdentifier: trayIdentifier
         )
+    }
+
+    // MARK: - Tap to jump
+
+    private func handleTap(_ recognizer: NSGestureRecognizer) {
+        guard let container else { return }
+        let x = recognizer.location(in: container).x
+        let hit = mascots
+            .filter { _, m in
+                let frame = m.imageView.frame.insetBy(dx: -tapSlop, dy: 0)
+                return frame.minX <= x && x <= frame.maxX
+            }
+            .min { abs($0.value.imageView.frame.midX - x) < abs($1.value.imageView.frame.midX - x) }
+        if let mascot = hit?.value { flash(mascot) }
+        log("tap at x=\(Int(x)) -> \(hit?.key ?? "no mascot")")
+        onTap?(hit?.key)
+    }
+
+    /// Quick dip in opacity so the tap visibly registered.
+    private func flash(_ mascot: Mascot) {
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.1
+            mascot.imageView.animator().alphaValue = 0.35
+        }, completionHandler: {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.2
+                mascot.imageView.animator().alphaValue = 1
+            }
+        })
     }
 
     // MARK: - Walking animation
