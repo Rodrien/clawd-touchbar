@@ -20,10 +20,21 @@ Requirements:
 
 - Any Mac. A 2016 to 2021 MacBook Pro with a Touch Bar gets the walking Clawds; every other Mac runs menu-bar-only
 - macOS 13 (Ventura) or newer
-- macOS Command Line Tools (free, ~600MB): `xcode-select --install`
 - [Claude Code](https://claude.com/claude-code) installed
 
-Then:
+### Download
+
+1. Download **[Clawd.dmg](../../releases/latest/download/Clawd.dmg)** from the [latest release](../../releases/latest), open it, and drag **Clawd** into **Applications**.
+2. Clawd is ad-hoc signed, not notarized by Apple, so macOS blocks the first launch. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**. Or clear the quarantine flag from Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Clawd.app
+   ```
+
+The download is a universal binary for Apple silicon and Intel Macs. Each release also has a `Clawd.zip` and a `SHA256SUMS.txt`.
+
+### Build from source
+
+Requires the macOS Command Line Tools (free, ~600MB): `xcode-select --install`. Then:
 
 ```bash
 git clone https://github.com/b-barri/clawd-touchbar.git
@@ -33,6 +44,16 @@ open Clawd.app
 ```
 
 `make` compiles the Swift sources, bundles a tiny `.app`, and ad-hoc signs it. No Xcode, no Apple Developer Program, no 7-day expiry. The build takes about 15 seconds.
+
+### Cutting a release
+
+The [Build & Release](.github/workflows/release.yml) workflow runs the tests and builds the universal installer on every push and pull request. To publish one, push a version tag:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+That creates a GitHub Release with `Clawd.dmg`, `Clawd.zip` and checksums attached. A tag with a suffix, like `v0.2.0-beta.1`, is published as a pre-release. To build the same installers locally, run `make dist VERSION=0.2.0 ARCHS="arm64 x86_64"` (output goes to `dist/`).
 
 ## Configure
 

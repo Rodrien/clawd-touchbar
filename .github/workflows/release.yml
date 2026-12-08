@@ -1,0 +1,113 @@
+name: Build & Release
+
+# Every push and PR: run the tests and build the universal installer (kept as
+# a workflow artifact). Pushing a tag like v0.2.0 also publishes a GitHub
+# Release with Clawd.dmg, Clawd.zip and SHA256SUMS.txt attached.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: Test & package
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Test
+        run: swift test
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::Tag '$GITHUB_REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease]"
+              exit 1
+            fi
+          else
+            base=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+            version="${base}-dev.${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Clawd $version"
+
+      - name: Package universal installer
+        run: >
+          make dist
+          ARCHS="arm64 x86_64"
+          VERSION="${{ steps.version.outputs.version }}"
+          BUILD_NUMBER="${{ github.run_number }}"
+
+      - name: Verify bundle
+        run: |
+          lipo Clawd.app/Contents/MacOS/Clawd -verify_arch arm64 x86_64
+          codesign --verify --deep --strict --verbose=2 Clawd.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Clawd.app/Contents/Info.plist)" \
+            = "${{ steps.version.outputs.version }}"
+          hdiutil verify dist/Clawd.dmg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Clawd-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Clawd-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'EOF'
+          ## Install
+
+          1. Download **Clawd.dmg** below, open it, and drag **Clawd** into **Applications**.
+          2. The first time, macOS blocks it because Clawd isn't notarized by Apple. Open it once, then go to
+             **System Settings › Privacy & Security** and click **Open Anyway**. Or run this in Terminal:
+             ```bash
+             xattr -dr com.apple.quarantine /Applications/Clawd.app
+             ```
+          3. Follow the setup window to add the Claude Code hooks.
+
+          Universal binary for Apple silicon and Intel, macOS 13 or newer. Checksums are in `SHA256SUMS.txt`.
+          EOF
+          prerelease=()
+          [[ "$TAG" == *-* ]] && prerelease=(--prerelease)
+          gh release create "$TAG" dist/Clawd.dmg dist/Clawd.zip dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Clawd ${TAG#v}" \
+            --notes-file notes.md \
+            --generate-notes \
+            --verify-tag \
+            "${prerelease[@]}"
