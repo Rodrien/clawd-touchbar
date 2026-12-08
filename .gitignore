@@ -5,3 +5,4 @@ Clawd.app/
 Package.resolved
 *.swp
 *.xcodeproj/
+dist/
