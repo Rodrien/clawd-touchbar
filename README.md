@@ -1,6 +1,6 @@
 # clawd-touchbar
 
-A small animated mascot that lives on your Touch Bar and reacts to Claude Code.
+A small animated mascot that lives on your Touch Bar and reacts to Claude Code. No Touch Bar? It runs from the menu bar instead.
 
 ![demo](assets/demo.gif)
 
@@ -10,13 +10,15 @@ Bring your old MacBook Pro's Touch Bar back to life. Clawd wakes when you start 
 
 A love letter to a piece of hardware Apple gave up on. If you have a 2016 to 2021 MacBook Pro with a Touch Bar, you've spent years watching it sit unused. Now it has a job: showing you the live state of your Claude Code session as an animated friend.
 
-No menu bar item. No notification spam. Just a small character above your keyboard, walking around, doing what you're doing.
+No notification spam, no window to manage. Just a small character above your keyboard, walking around, doing what you're doing, plus a tiny menu bar icon for the few times you need to tell it something.
+
+On a Mac without a Touch Bar, or if you'd rather keep yours for other apps, Clawd runs **menu-bar-only**: the menu bar icon shows how many sessions are waiting on you, and its menu lists every live session so you can jump straight to one.
 
 ## Install
 
 Requirements:
 
-- A 2016 to 2021 MacBook Pro with Touch Bar hardware
+- Any Mac. A 2016 to 2021 MacBook Pro with a Touch Bar gets the walking Clawds; every other Mac runs menu-bar-only
 - macOS 13 (Ventura) or newer
 - macOS Command Line Tools (free, ~600MB): `xcode-select --install`
 - [Claude Code](https://claude.com/claude-code) installed
@@ -34,24 +36,34 @@ open Clawd.app
 
 ## Configure
 
-Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows an onboarding window with the exact snippet to paste into `~/.claude/settings.json`, with a "Copy" button.
+Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows an onboarding window with the exact snippet to paste into `~/.claude/settings.json`, with a "Copy" button. You can reopen it any time from the menu bar (**Show Setup…**).
 
 If you'd rather wire it by hand, add this to your settings file:
 
 ```json
 {
   "hooks": {
-    "SessionStart": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "UserPromptSubmit": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PreToolUse": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PostToolUse": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "Notification": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "Stop": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }]
+    "SessionStart":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "UserPromptSubmit":   [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PreToolUse":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PostToolUse":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PostToolUseFailure": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PermissionRequest":  [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "Notification":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "Stop":               [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "StopFailure":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PreCompact":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "PostCompact":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "SessionEnd":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "SubagentStart":      [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
+    "SubagentStop":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }]
   }
 }
 ```
 
 Claude Code hot-reloads hooks. Save the file and send any prompt in a running session. Clawd should react.
+
+If you already have hooks on some of these events (from another tool, say), add the Clawd entry as an extra matcher group alongside them. Clawd always replies with an empty body, so it never makes a permission decision or adds compaction instructions. Only `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification` and `Stop` are strictly required; the rest sharpen the cues below, and Clawd falls back gracefully without them.
 
 ## What it does
 
@@ -59,16 +71,22 @@ Ten states, driven by Claude Code hook events:
 
 | State | Trigger | What Clawd does |
 |---|---|---|
-| `waking` | `SessionStart` | Brief alert pose. Settles into `idle` after 2 seconds. |
+| `waking` | `SessionStart`, `SubagentStart` | Brief alert pose. Settles into `idle` after 2 seconds. |
 | `idle` | Settled, nothing pending | Chill animations: headphones, reading, bubble, conducting |
 | `thinking` | `UserPromptSubmit` (no tool call yet) | Visible thought process |
-| `working` | `PreToolUse` (non-blocking tools) | Tool-aware sprite (see below); falls back to round-robin |
-| `asking` | `PreToolUse` for `AskUserQuestion` / `ExitPlanMode`, or `Notification` with `permission_prompt` | Question-mark pose. Unified "needs your response" signal. |
-| `happy` | `PostToolUse` (tool succeeded) | Celebrates. Back to `idle` after 3 seconds. |
-| `error` | `Stop` arrived without `PostToolUse` (tool failed) | Downed Clawd with "ERROR". Goes to `sleeping` after 3 seconds. |
+| `working` | `PreToolUse` (non-blocking tools), `PreCompact` | Tool-aware sprite (see below); falls back to round-robin |
+| `asking` | `PermissionRequest`, `PreToolUse` for `AskUserQuestion` / `ExitPlanMode`, or `Notification` with `permission_prompt` | Lightbulb pose. Unified "needs your response" signal. |
+| `happy` | `PostToolUse` (tool succeeded), `PostCompact`, `SubagentStop` | Celebrates. Back to `idle` after 3 seconds. |
+| `error` | `PostToolUseFailure`, `StopFailure`, or `Stop` with a tool call still unfinished | Downed Clawd with "ERROR". See below for where it goes next. |
 | `notification` | Reserved for future non-blocking `Notification` types | Not currently triggered |
-| `awaiting` | Clean `Stop` (Claude finished, your turn) | Attentive bubble pose. Falls through to `sleeping` after ~30 min of no events. |
-| `sleeping` | Auto-fallthrough from `awaiting` after a long idle | Curled up. Stays until next `SessionStart` or `UserPromptSubmit`. |
+| `awaiting` | Clean `Stop` (Claude finished, your turn), or a tool call you interrupted | Attentive bubble pose. Falls through to `sleeping` after ~30 min of no events. |
+| `sleeping` | Auto-fallthrough from `awaiting` after a long idle | Dozing on its feet or curled up with floating "z"s (alternates). Stays until next `SessionStart` or `UserPromptSubmit`. |
+
+Where `error` goes next depends on what failed:
+
+- **A tool call failed** (`PostToolUseFailure`): back to `thinking` after 3 seconds, since Claude keeps going and reacts to the failure. If you pressed Esc or rejected the call, there's no error at all; Clawd goes straight to `awaiting`.
+- **The turn died on an API error** (`StopFailure`: rate limit, auth, server error): `awaiting` after 3 seconds, because the next move is yours.
+- **Fallback** when `PostToolUseFailure` isn't hooked: a `Stop` that arrives while a tool call never reported back counts as a failure, then `sleeping` after 3 seconds.
 
 Within the `working` state, the most common Claude Code tools route to specific sprites:
 
@@ -77,23 +95,54 @@ Within the `working` state, the most common Claude Code tools route to specific 
 | `Bash` | typing | Hands on the keyboard |
 | `Write`, `Edit` | building | Hammer + hard hat, making something |
 | `Read` | reading | Sitting with a book |
+| context compaction (`PreCompact`) | sweeping | Tidying up the conversation |
 | anything else | round-robin through working pool | Typing, building, sweeping, carrying |
 
-A small Clawd character walks across the left half of the Touch Bar continuously, regardless of state. The Control Strip stays visible on the right. The state controls which sprite is shown; per state without a specific override, sprites round-robin through a pool so the same animation doesn't repeat in a row.
+Clawd walks across the left half of the Touch Bar continuously, regardless of state. The Control Strip stays visible on the right. The state controls which sprite is shown; per state without a specific override, sprites round-robin through a pool so the same animation doesn't repeat in a row.
+
+### One Clawd per session
+
+Every live Claude Code session gets its own Clawd with its own state, so one session's tool call never masks another's. The first session keeps the classic orange; each additional one gets a different hue. Subagents (the Agent tool, forks, workflow agents) show up as smaller Clawds in their parent session's colour and leave when they hand their result back.
+
+A Clawd appears on the first event its session sends, so sessions already running when you launch the app get one too. It leaves on `SessionEnd`, or after 45 minutes of silence (10 for subagents), since a closed terminal never says goodbye. When nothing is live, a single sleeping Clawd keeps the stage company.
+
+### Tap to jump
+
+Tap a Clawd to bring its session's terminal to the front. Tap an empty part of the stage to jump to whichever session needs you most: one asking for input first, then one that just failed, then one that just finished. With only one session running, any tap goes to it.
+
+Clawd matches the session's working directory to a running `claude` process, then walks up its parent processes to the app hosting it (Terminal, iTerm2, Ghostty, VS Code, Cursor, Orca, ...). No Accessibility permission is needed. The trade-offs that come with that:
+
+- It raises the app, not a specific window or tab inside it.
+- Two sessions in the same directory are indistinguishable; you get whichever is found first.
+- Sessions inside `tmux` or `screen` can't be traced back to a terminal app, so tapping them does nothing.
+
+### Menu bar
+
+A small Clawd outline sits in the menu bar. While sessions are waiting on you (a permission prompt, a question, a plan to approve), it turns into the full-colour orange Clawd with a count next to it. Click it for:
+
+| Item | What it does |
+|---|---|
+| Live sessions | One row per session: project folder, what it's doing, and how many subagents it has running. The dot matches its Clawd's colour on the Touch Bar; sessions waiting on you are in bold. Click a row to jump to its terminal, same as tapping its Clawd. |
+| **Pause Touch Bar** (⌘P) | Hands the Touch Bar back to the focused app (Safari tabs, QuickType, ...) for a while, without quitting. Clawd keeps tracking sessions in the background. Tapping the orange square in the Control Strip toggles this too. Touch Bar mode only. |
+| **Settings › Show Clawd on** | **Touch Bar** or **Menu Bar Only**. Takes effect immediately and is remembered across launches. Switching back to the Touch Bar brings every live session's Clawd with it. On a Mac without a Touch Bar, menu-bar-only is the only option. |
+| **Settings › Launch at Login** | Starts Clawd when you log in. macOS may ask you to approve it in System Settings › General › Login Items. |
+| **Settings › Demo Mode** | Cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Touch Bar mode only. |
+| **Show Setup…** | Reopens the onboarding window with the hooks snippet. |
+| **Quit Clawd** (⌘Q) | Quits and gives the Touch Bar back. |
 
 ## Known limitations
 
 Read these before installing. They're real and they will affect you.
 
-**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Quit Clawd to get the app-region items back.
+**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Pause Clawd from the menu bar, or tap its orange square in the Control Strip, to get the app-region items back; do the same again to bring Clawd back.
 
 **macOS Tahoe `ControlStrip` regression.** On some macOS versions the `ControlStrip` daemon can crash, taking Clawd's anchor with it. Clawd cannot recover from a daemon crash. Run `killall ControlStrip` in Terminal to restart it.
 
-**Multi-session.** If you run several `claude` sessions at once, all their hooks land in the same Clawd instance. The last event wins. Per-session animation is on the backlog.
+**Crowded stage.** Each session and subagent adds a Clawd to a 600pt stage. Past five or six they start to overlap, and tapping picks whichever is closest to your finger.
 
-**Tested hardware.** One machine: a 13-inch M1 MacBook Pro (2020). The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
+**Tested hardware.** One Touch Bar machine: a 13-inch M1 MacBook Pro (2020). Menu-bar-only mode was tested on that same machine by launching with `CLAWD_SIMULATE_NO_TOUCHBAR=1`, which makes Clawd behave as if there were no Touch Bar. The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
 
-**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (38 cases across hook parsing, state machine, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
+**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (59 cases across hook parsing, state machine, the per-session registry, the menu bar summary, display-mode switching, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
 
 ## Why is this a thing
 

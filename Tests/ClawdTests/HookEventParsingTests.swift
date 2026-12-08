@@ -186,6 +186,42 @@ final class HookEventParsingTests: XCTestCase {
         let request = "POST /event HTTP/1.1\r\nNo body separator here"
         XCTAssertNil(HookListener.extractHTTPBody(Data(request.utf8)))
     }
+
+    // MARK: - Failure, permission and compaction hooks
+
+    func testPostToolUseFailure_parses() throws {
+        let json = #"{"session_id":"s","cwd":"/x","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"false"},"tool_use_id":"toolu_1","error":"Exit code 1","is_interrupt":false}"#
+        let event = try HookEvent.parse(json: Data(json.utf8))
+        guard case .postToolUseFailure(let p) = event else { return XCTFail("got \(event)") }
+        XCTAssertEqual(p.toolName, "Bash")
+        XCTAssertEqual(p.toolUseId, "toolu_1")
+        XCTAssertEqual(p.isInterrupt, false)
+        XCTAssertEqual(event.name, "PostToolUseFailure")
+    }
+
+    func testNewEvents_parseWithOnlySessionId() throws {
+        let cases: [(String, String)] = [
+            ("PostToolUseFailure", "PostToolUseFailure"), ("StopFailure", "StopFailure"),
+            ("PermissionRequest", "PermissionRequest"), ("PreCompact", "PreCompact"),
+            ("PostCompact", "PostCompact"),
+        ]
+        for (hook, expected) in cases {
+            let json = #"{"session_id":"s","hook_event_name":"\#(hook)"}"#
+            let event = try HookEvent.parse(json: Data(json.utf8))
+            XCTAssertEqual(event.name, expected)
+            if case .unknown = event { XCTFail("\(hook) parsed as unknown") }
+        }
+    }
+
+    func testStopFailure_andCompact_parseFields() throws {
+        let stop = try HookEvent.parse(json: Data(#"{"session_id":"s","hook_event_name":"StopFailure","error":"rate_limit"}"#.utf8))
+        guard case .stopFailure(let f) = stop else { return XCTFail("got \(stop)") }
+        XCTAssertEqual(f.error, "rate_limit")
+
+        let compact = try HookEvent.parse(json: Data(#"{"session_id":"s","hook_event_name":"PreCompact","trigger":"manual","custom_instructions":""}"#.utf8))
+        guard case .preCompact(let c) = compact else { return XCTFail("got \(compact)") }
+        XCTAssertEqual(c.trigger, "manual")
+    }
 }
 #endif
 

@@ -16,6 +16,7 @@ final class StateMachineTests: XCTestCase {
         wakingToIdle: 0.05,
         happyToIdle: 0.05,
         errorToSleeping: 0.05,
+        toolErrorToThinking: 0.05,
         awaitingToSleeping: 0.05
     )
 
@@ -262,6 +263,61 @@ final class StateMachineTests: XCTestCase {
             exp.fulfill()
         }
         wait(for: [exp], timeout: 1.0)
+    }
+
+    // MARK: - Failure, permission and compaction hooks
+
+    func testPostToolUseFailure_showsError_thenBackToThinking_andStopIsClean() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1")))
+        sm.handle(event: .postToolUseFailure(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1", error: "exit 1", isInterrupt: false)))
+        XCTAssertEqual(transitions, [.working, .error])
+        XCTAssertFalse(sm.hasPendingTool)
+
+        let exp = expectation(description: "back to thinking")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            XCTAssertEqual(self.transitions.last, .thinking)
+            self.sm.handle(event: .stop(.init(sessionId: "x", stopHookActive: false)))
+            XCTAssertEqual(self.transitions.last, .awaiting, "failure already reported; Stop is clean")
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+    }
+
+    func testPostToolUseFailure_interrupt_isNotAnError() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1")))
+        sm.handle(event: .postToolUseFailure(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1", error: nil, isInterrupt: true)))
+        XCTAssertEqual(transitions, [.working, .awaiting])
+    }
+
+    func testStopFailure_showsError_thenAwaiting() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1")))
+        sm.handle(event: .stopFailure(.init(sessionId: "x", error: "rate_limit")))
+        XCTAssertEqual(transitions, [.working, .error])
+        XCTAssertFalse(sm.hasPendingTool)
+
+        let exp = expectation(description: "awaiting")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            XCTAssertEqual(self.transitions.last, .awaiting)
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+    }
+
+    func testPermissionRequest_asksWithToolName_andKeepsToolPending() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1")))
+        sm.handle(event: .permissionRequest(.init(sessionId: "x", toolName: "Bash")))
+        XCTAssertEqual(transitions, [.working, .asking])
+        XCTAssertEqual(toolsObserved.last, "Bash")
+        XCTAssertTrue(sm.hasPendingTool)
+    }
+
+    func testCompaction_sweepsThenCelebrates() {
+        sm.handle(event: .preCompact(.init(sessionId: "x", trigger: "auto")))
+        XCTAssertEqual(transitions, [.working])
+        XCTAssertEqual(toolsObserved, [StateMachine.compactTool])
+        XCTAssertFalse(sm.hasPendingTool)
+        sm.handle(event: .postCompact(.init(sessionId: "x", trigger: "auto")))
+        XCTAssertEqual(transitions, [.working, .happy])
     }
 }
 #endif

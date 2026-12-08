@@ -17,6 +17,9 @@ final class StateMachine {
         var wakingToIdle: TimeInterval = 2.0
         var happyToIdle: TimeInterval = 3.0
         var errorToSleeping: TimeInterval = 3.0
+        /// A failed tool call mid-turn: show the error, then go back to thinking
+        /// because Claude carries on and reacts to the failure.
+        var toolErrorToThinking: TimeInterval = 3.0
         /// v2: how long Clawd waits in `.awaiting` (post-Stop, ready for user)
         /// before falling through to `.sleeping`. Default 30 min — long enough that
         /// "back from coffee" doesn't see the wrong state; short enough that a
@@ -33,9 +36,12 @@ final class StateMachine {
     private let timings: Timings
     private(set) var currentState: ClawdState = .sleeping
 
-    /// "Pending tool" tracking — set on PreToolUse, cleared on PostToolUse.
-    /// Stop arriving with this still true implies the turn ended in tool failure.
-    private(set) var hasPendingTool: Bool = false
+    /// "Pending tool" tracking — tool_use_ids added on PreToolUse, removed on
+    /// PostToolUse. A set rather than a flag so parallel tool calls in one turn
+    /// don't mask each other. Stop arriving with any still pending implies the
+    /// turn ended in tool failure.
+    private var pendingToolIds: Set<String> = []
+    var hasPendingTool: Bool { !pendingToolIds.isEmpty }
 
     private var transientTimer: DispatchSourceTimer?
 
@@ -45,6 +51,10 @@ final class StateMachine {
     /// AskUserQuestion → Claude asks the user to choose. ExitPlanMode → Claude
     /// asks the user to approve a plan.
     private static let blockingTools: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+
+    /// Pseudo tool name passed to the stage during compaction so SpriteAnimator
+    /// can show the sweeping sprite.
+    static let compactTool = "Compact"
 
     init(timings: Timings = .production, setState: @escaping (ClawdState, String?) -> Void) {
         self.timings = timings
@@ -67,7 +77,7 @@ final class StateMachine {
         case .userPromptSubmit:
             // R6: UserPromptSubmit (no PreToolUse yet) → thinking.
             // Start of a new turn — clear any stale pending-tool flag.
-            hasPendingTool = false
+            pendingToolIds.removeAll()
             transition(to: .thinking)
 
         case .preToolUse(let payload):
@@ -81,14 +91,14 @@ final class StateMachine {
                 // R7: PreToolUse → working. Mark pending tool for Stop-failure detection.
                 // v2: thread tool name through so SpriteAnimator can pick a tool-specific
                 // sprite (Bash → typing, Write/Edit → building, Read → idle-reading).
-                hasPendingTool = true
+                pendingToolIds.insert(payload.toolUseId)
                 transition(to: .working, tool: payload.toolName)
             }
 
-        case .postToolUse:
+        case .postToolUse(let payload):
             // R8: tool success → happy → idle after 3s.
             // (PostToolUse only fires on success — see U0.1 finding 2.)
-            hasPendingTool = false
+            pendingToolIds.remove(payload.toolUseId)
             transition(to: .happy)
             scheduleTransient(after: timings.happyToIdle, to: .idle)
 
@@ -104,7 +114,7 @@ final class StateMachine {
             if hasPendingTool {
                 // R9 (revised): Stop without preceding PostToolUse → tool failure.
                 // Show error briefly, then transition to sleeping.
-                hasPendingTool = false
+                pendingToolIds.removeAll()
                 transition(to: .error)
                 scheduleTransient(after: timings.errorToSleeping, to: .sleeping)
             } else {
@@ -115,6 +125,59 @@ final class StateMachine {
                 transition(to: .awaiting)
                 scheduleTransient(after: timings.awaitingToSleeping, to: .sleeping)
             }
+
+        case .postToolUseFailure(let payload):
+            // Precise failure signal (when hooked). Clear this call so the Stop
+            // that ends the turn isn't counted as a second failure.
+            if let id = payload.toolUseId {
+                pendingToolIds.remove(id)
+            } else {
+                pendingToolIds.removeAll()
+            }
+            if payload.isInterrupt == true {
+                // User pressed Esc or rejected the call: not an error, it's
+                // simply their turn now.
+                transition(to: .awaiting)
+                scheduleTransient(after: timings.awaitingToSleeping, to: .sleeping)
+            } else {
+                transition(to: .error)
+                scheduleTransient(after: timings.toolErrorToThinking, to: .thinking)
+            }
+
+        case .stopFailure:
+            // Turn died on an API error (rate limit, auth, server). Show the
+            // error, then settle on awaiting: the next move is the user's.
+            pendingToolIds.removeAll()
+            transition(to: .error)
+            scheduleTransient(after: timings.errorToSleeping, to: .awaiting)
+
+        case .permissionRequest(let payload):
+            // Same "needs your response" signal as a permission_prompt
+            // Notification, but fires reliably and carries the tool name. The
+            // tool stays pending: it hasn't run yet.
+            transition(to: .asking, tool: payload.toolName)
+
+        case .preCompact:
+            // Compaction isn't a tool call, so it is not tracked as pending.
+            transition(to: .working, tool: Self.compactTool)
+
+        case .postCompact:
+            transition(to: .happy)
+            scheduleTransient(after: timings.happyToIdle, to: .idle)
+
+        case .subagentStart:
+            transition(to: .waking)
+            scheduleTransient(after: timings.wakingToIdle, to: .idle)
+
+        case .subagentStop:
+            // The subagent handed its result back. MascotRegistry removes the
+            // mascot shortly after, so no follow-up transition is scheduled.
+            pendingToolIds.removeAll()
+            transition(to: .happy)
+
+        case .sessionEnd:
+            pendingToolIds.removeAll()
+            transition(to: .sleeping)
 
         case .unknown:
             // Forward-compat: unknown event types do not change state.
