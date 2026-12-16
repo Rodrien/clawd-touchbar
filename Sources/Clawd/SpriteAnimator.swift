@@ -5,12 +5,23 @@ import QuartzCore
 /// Each state has a *pool* of one or more GIFs; on state change, round-robin picks
 /// the next pool member so Clawd visually varies even when the state hasn't.
 ///
+/// Playback: each GIF is decoded once and shared by every mascot
+/// (`SpriteFrameCache`), and its frames play as a Core Animation keyframe animation of the image view's own
+/// layer `contents`. The render server runs it, so animating Clawds cost the
+/// app no CPU per frame. (Letting NSImageView play GIFs itself decoded and
+/// redrew every frame of every mascot on the main thread.) The image view
+/// stays the mascot's view for layout, tints (`contentFilters`) and fades,
+/// but is given no image.
+///
 /// Directory layout in bundle: Contents/Resources/sprites/<state>/*.gif
 final class SpriteAnimator {
     private let imageView: NSImageView
+    private let frameCache: SpriteFrameCache
+    private let bundle: Bundle
+    /// The sprite on screen, held so the cache keeps it while it shows.
+    private var currentFrames: SpriteFrames?
     private var pools: [ClawdState: [URL]] = [:]
     private var poolCursors: [ClawdState: Int] = [:]
-    private var imageCache: [URL: NSImage] = [:]
     private var currentState: ClawdState?
 
     /// Cross-fade duration between state changes. ~150ms reads as "alive but not jarring".
@@ -46,19 +57,21 @@ final class SpriteAnimator {
     /// in every state, whatever props each GIF has around him.
     private(set) var currentSpriteSize: NSSize = .zero
 
-    init(imageView: NSImageView) {
+    /// `frameCache` and `bundle` (whose Resources hold `sprites/`) are
+    /// for tests; the app uses the defaults.
+    init(imageView: NSImageView, frameCache: SpriteFrameCache = .shared, bundle: Bundle = .main) {
         self.imageView = imageView
-        imageView.wantsLayer = true  // required for CATransition
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.imageAlignment = .alignCenter
-        imageView.animates = true     // play multi-frame GIF reps
-        imageView.canDrawSubviewsIntoLayer = true
-        // With wantsLayer = true, NSImageView draws via its CALayer. The layer's
-        // contentsGravity overrides imageAlignment unless we set it explicitly.
-        // .resizeAspect scales the contents to fit the layer bounds while
-        // preserving aspect ratio, and centers them — which is what we want for
-        // sprites of varying aspect ratios.
+        self.frameCache = frameCache
+        self.bundle = bundle
+        imageView.wantsLayer = true  // frames play on the layer; also needed for CATransition
+        imageView.image = nil
+        imageView.animates = false
+        // Frames fill the layer, which has the GIF's aspect (the stage sizes
+        // the view from `currentSpriteSize`). Magnified pixels stay square;
+        // minified ones (the Touch Bar draws a GIF pixel as half a pixel) stay
+        // filtered, as NSImageView drew them. A stage may set nearest for both.
         imageView.layer?.contentsGravity = .resizeAspect
+        imageView.layer?.magnificationFilter = .nearest
         loadPools()
     }
 
@@ -77,22 +90,36 @@ final class SpriteAnimator {
             return
         }
 
-        guard let img = image(at: url) else { return }
-        // Updated before the image is set so the walk timer's next tick (within
-        // ~30ms) lays the view out at the new sprite's size.
-        currentSpriteSize = img.size
+        guard let sprite = frameCache.frames(at: url) else {
+            FileHandle.standardError.write(Data(
+                "clawd-touchbar: could not decode sprite \(url.lastPathComponent)\n".utf8
+            ))
+            return
+        }
+        // Updated before the frames change so the walk timer's next tick
+        // (within ~30ms) lays the view out at the new sprite's size.
+        currentSpriteSize = sprite.pixelSize
+        currentFrames = sprite
+        guard let layer = imageView.layer else { return }
 
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         if animated, currentState != nil {
             let transition = CATransition()
             transition.type = .fade
             transition.duration = fadeDuration
             transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            imageView.layer?.add(transition, forKey: kCATransition)
+            layer.add(transition, forKey: kCATransition)
         }
-
-        imageView.image = img
+        // The animation, restarted from frame 0 as a new image was in
+        // NSImageView, is what shows. (AppKit may reset the model contents.)
+        layer.contents = sprite.frames.first
+        layer.add(sprite.animation(), forKey: Self.framesKey)
+        CATransaction.commit()
         currentState = state
     }
+
+    private static let framesKey = "clawd.frames"
 
     private func pickURL(state: ClawdState, tool: String?) -> URL? {
         // 1. Tool override (only meaningful during .working).
@@ -127,14 +154,7 @@ final class SpriteAnimator {
         let subdir = "sprites/\(parts[0])"
         let filename = (parts[1] as NSString).deletingPathExtension
         let ext = (parts[1] as NSString).pathExtension
-        return Bundle.main.url(forResource: filename, withExtension: ext, subdirectory: subdir)
-    }
-
-    private func image(at url: URL) -> NSImage? {
-        if let cached = imageCache[url] { return cached }
-        let img = NSImage(contentsOf: url)
-        if let img = img { imageCache[url] = img }
-        return img
+        return bundle.url(forResource: filename, withExtension: ext, subdirectory: subdir)
     }
 
     /// Walks the bundle's sprites/ subdirectories and builds the state → URL list mapping.
@@ -144,7 +164,7 @@ final class SpriteAnimator {
     private func loadPools() {
         for state in ClawdState.allCases where Self.stateSpriteOverrides[state] == nil {
             let subdir = "sprites/\(state.rawValue)"
-            guard let urls = Bundle.main.urls(forResourcesWithExtension: "gif", subdirectory: subdir) else {
+            guard let urls = bundle.urls(forResourcesWithExtension: "gif", subdirectory: subdir) else {
                 FileHandle.standardError.write(Data(
                     "clawd-touchbar: missing bundle subdir \(subdir)\n".utf8
                 ))
