@@ -245,7 +245,7 @@ final class MascotTroupe {
     // MARK: - Walking
 
     /// Starts moving mascots. Combined with each GIF's own frame animation
-    /// (NSImageView plays them), it gives the impression of Clawd strolling
+    /// (SpriteAnimator plays it with Core Animation), it gives the impression of Clawd strolling
     /// left and right. Pattern adapted from avatsaev/touchbar_nyancat.
     func start() {
         running = true
@@ -358,9 +358,9 @@ final class MascotTroupe {
         mascot.imageView.frame = frame
     }
 
-    /// NSImageView plays GIFs in a sublayer it creates (and may replace) on
-    /// its own, so the filter goes on every layer below the view's, checked
-    /// each layout. Setting it only when different keeps ticks cheap.
+    /// SpriteAnimator plays frames on the image view's own layer; the walk
+    /// also covers any sublayers AppKit adds, checked each layout. Setting a
+    /// filter only when different keeps ticks cheap.
     ///
     /// Enlarging uses nearest-neighbour so pixels stay square. Shrinking (the
     /// smaller desktop sizes, below one device pixel per sprite pixel) uses

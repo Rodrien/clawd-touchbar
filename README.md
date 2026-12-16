@@ -205,7 +205,7 @@ Read these before installing. They're real and they will affect you.
 
 **Tested hardware.** One Touch Bar machine: a 13-inch M1 MacBook Pro (2020). Menu-bar-only mode was tested on that same machine by launching with `CLAWD_SIMULATE_NO_TOUCHBAR=1`, which makes Clawd behave as if there were no Touch Bar. The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
 
-**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (100 cases across hook parsing, state machine, the per-session registry, the menu bar summary, display-mode switching, onboarding snippets, and the desktop pet's Dock geometry, walking and hit-testing) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
+**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (161 cases across hook parsing and duplicate filtering, state machine, the per-session registry, the menu bar summary, display-mode switching, onboarding snippets and hook installation, tap-to-jump session lookup, sprite frame decoding and caching, and the desktop pet's Dock geometry, walking and hit-testing) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
 
 ## Why is this a thing
 

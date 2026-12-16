@@ -12,6 +12,12 @@ This folder is an [Obsidian](https://obsidian.md) vault. In Obsidian, choose **O
 ## Using Clawd
 
 - [Tap to jump](tap-to-jump.md): tapping a Clawd, or its row in the menu, takes you to that session's terminal. In Orca it opens the session's own pane; in Terminal and iTerm2, its tab.
+- [Desktop pet](desktop-pet.md): Clawds walking along or beside the Dock, on any Mac, at the size you choose.
+
+## Setting up
+
+- [Hook installation](hook-installation.md): the setup window's Install / Update / Remove Hooks, and how it treats your `settings.json`.
+- [Claude Code plugin](claude-code-plugin.md): installing the same hooks as a plugin instead, and why to use one route, not both.
 
 ## Writing notes here
 
