@@ -86,6 +86,21 @@ Claude Code hot-reloads hooks. Save the file and send any prompt in a running se
 
 If you already have hooks on some of these events (from another tool, say), add the Clawd entry as an extra matcher group alongside them. Clawd always replies with an empty body, so it never makes a permission decision or adds compaction instructions. Only `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification` and `Stop` are strictly required; the rest sharpen the cues below, and Clawd falls back gracefully without them.
 
+### Install as a Claude Code plugin
+
+Instead of editing `settings.json`, you can install the same 14 hooks as a Claude Code plugin. This repo is also a plugin marketplace. In a Claude Code session:
+
+```text
+/plugin marketplace add Rodrien/clawd-touchbar
+/plugin install clawd@clawd-touchbar
+```
+
+Or from your shell: `claude plugin marketplace add Rodrien/clawd-touchbar && claude plugin install clawd@clawd-touchbar`. Run `/reload-plugins` in any session that was already open. The plugin only carries the hooks, so you still need the Clawd app running.
+
+**Use the plugin or the `settings.json` hooks, not both.** Claude Code runs a plugin's hooks separately from identical hooks in your settings, so with both installed every event reaches Clawd twice. Clawd drops copies that arrive within two seconds of each other, but keeping one set is cleaner: after installing the plugin, delete the Clawd entries from `~/.claude/settings.json`.
+
+To update, run `claude plugin marketplace update clawd-touchbar`, then `claude plugin update clawd@clawd-touchbar`. To remove it, run `claude plugin uninstall clawd@clawd-touchbar`, then `claude plugin marketplace remove clawd-touchbar` if you want the marketplace gone too. The **Installed** and **Marketplaces** tabs in `/plugin` do the same from inside a session. More detail, including troubleshooting, in [`docs/claude-code-plugin.md`](docs/claude-code-plugin.md).
+
 ## What it does
 
 Ten states, driven by Claude Code hook events:
