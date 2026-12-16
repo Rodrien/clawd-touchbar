@@ -4,7 +4,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoTimer: Timer?
     private var demoIndex = 0
     private var onboardingWindow: OnboardingWindow?
-    private lazy var registry = MascotRegistry(stage: TouchBarController.shared)
+    /// Every stage the registry's mascots appear on. Held here because the
+    /// registry only keeps a weak reference to its stage.
+    private let stages = MascotStageGroup([TouchBarController.shared, DesktopPetController.shared])
+    private lazy var registry = MascotRegistry(stage: stages)
     private var statusMenu: StatusMenu?
 
     /// Touch Bar hardware present. `CLAWD_SIMULATE_NO_TOUCHBAR=1` pretends it
@@ -28,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // syncStage() whenever it is installed.
         registry.start()
         applyDisplayMode()
+        applyDesktopPet()
 
         // Wire the hook listener through the mascot registry, which routes each
         // event to the state machine of its own session or subagent (U5 timing
@@ -51,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.focusSession(cwd: cwd)
         }
 
+        // Clicking a Clawd on the desktop does exactly what tapping one on the
+        // Touch Bar does.
+        DesktopPetController.shared.onTap = TouchBarController.shared.onTap
+
         let menu = StatusMenu(hooks: .init(
             sessions: { [weak self] in self?.registry.sessions ?? [] },
             focus: { [weak self] cwd in self?.focusSession(cwd: cwd) },
@@ -59,7 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setDemoRunning: { [weak self] on in on ? self?.startDemoCycle() : self?.stopDemoCycle() },
             hasTouchBar: hasTouchBar,
             displayMode: { [weak self] in self?.effectiveDisplayMode ?? .menuBarOnly },
-            setDisplayMode: { [weak self] mode in self?.setDisplayMode(mode) }
+            setDisplayMode: { [weak self] mode in self?.setDisplayMode(mode) },
+            desktopPet: { Preferences.desktopPetPlacement },
+            setDesktopPet: { [weak self] placement in self?.setDesktopPet(placement) }
         ))
         statusMenu = menu
         registry.onChange = { [weak self, weak menu] in
@@ -89,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HookListener.shared.stop()
         registry.stop()
         TouchBarController.shared.cleanup()
+        DesktopPetController.shared.uninstall()
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
 
@@ -109,11 +120,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             registry.syncStage()
             log("display: Touch Bar stage installed")
         case .menuBarOnly:
-            stopDemoCycle()   // it only drives Touch Bar mascots
+            if !DesktopPetController.shared.isInstalled {
+                stopDemoCycle()   // nothing left for it to drive
+            }
             guard stage.isInstalled else { return }
             stage.uninstall()
             log("display: menu bar only, Touch Bar handed back")
         }
+    }
+
+    private func setDesktopPet(_ placement: DesktopPetPlacement) {
+        guard placement != Preferences.desktopPetPlacement else { return }
+        Preferences.desktopPetPlacement = placement
+        applyDesktopPet()
+    }
+
+    /// Shows, moves or removes the desktop pet window to match the setting.
+    /// Independent of the display mode. Safe to call repeatedly.
+    private func applyDesktopPet() {
+        let pet = DesktopPetController.shared
+        let placement = Preferences.desktopPetPlacement
+        guard placement != .off else {
+            guard pet.isInstalled else { return }
+            pet.uninstall()
+            if effectiveDisplayMode != .touchBar { stopDemoCycle() }
+            return
+        }
+        let wasInstalled = pet.isInstalled
+        pet.install(placement: placement)
+        if !wasInstalled { registry.syncStage() }
     }
 
     private func log(_ message: String) {
@@ -152,7 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startDemoCycle() {
-        guard demoTimer == nil, effectiveDisplayMode == .touchBar else { return }
+        guard demoTimer == nil,
+              effectiveDisplayMode == .touchBar || DesktopPetController.shared.isInstalled else { return }
         FileHandle.standardOutput.write(Data(
             "clawd-touchbar: CLAWD_DEMO_CYCLE set — cycling all 8 states every 2s.\n".utf8
         ))
@@ -161,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.demoIndex = (self.demoIndex + 1) % ClawdState.allCases.count
             let state = ClawdState.allCases[self.demoIndex]
             TouchBarController.shared.setAll(state: state)
+            DesktopPetController.shared.setAll(state: state)
             FileHandle.standardOutput.write(Data(
                 "clawd-touchbar: demo -> \(state.rawValue)\n".utf8
             ))

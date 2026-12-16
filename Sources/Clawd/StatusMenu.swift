@@ -17,6 +17,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var hasTouchBar: Bool
         var displayMode: () -> DisplayMode
         var setDisplayMode: (DisplayMode) -> Void
+        var desktopPet: () -> DesktopPetPlacement
+        var setDesktopPet: (DesktopPetPlacement) -> Void
     }
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -114,6 +116,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let pet = NSMenuItem(title: "Desktop Pet", action: nil, keyEquivalent: "")
+        pet.submenu = desktopPetMenu()
+        menu.addItem(pet)
+
+        menu.addItem(.separator())
+
         let login = item("Launch at Login", action: #selector(toggleLaunchAtLogin))
         switch SMAppService.mainApp.status {
         case .enabled: login.state = .on
@@ -124,11 +132,32 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(login)
 
-        if onTouchBar {
+        if onTouchBar || hooks.desktopPet() != .off {
             let demo = item("Demo Mode", action: #selector(toggleDemo))
             demo.state = hooks.isDemoRunning() ? .on : .off
             demo.toolTip = "Cycle every Clawd through all states every 2 seconds"
             menu.addItem(demo)
+        }
+        return menu
+    }
+
+    private func desktopPetMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let current = hooks.desktopPet()
+        let choices: [(DesktopPetPlacement, String, String)] = [
+            (.off, "Off", "No Clawds on the desktop"),
+            (.alongDock, "Along the Dock",
+             "Clawds walk along the bottom of the screen, standing on top of the Dock"),
+            (.besideDock, "Beside the Dock",
+             "Clawds stay in the empty space left and right of the Dock, never over its icons"),
+        ]
+        for (placement, title, tip) in choices {
+            let choice = item(title, action: #selector(chooseDesktopPet(_:)))
+            choice.representedObject = placement.rawValue
+            choice.state = placement == current ? .on : .off
+            choice.toolTip = tip
+            menu.addItem(choice)
         }
         return menu
     }
@@ -196,6 +225,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     @objc private func chooseMenuBarOnly() {
         hooks.setDisplayMode(.menuBarOnly)
+    }
+
+    @objc private func chooseDesktopPet(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let placement = DesktopPetPlacement(rawValue: raw) else { return }
+        hooks.setDesktopPet(placement)
     }
 
     @objc private func toggleLaunchAtLogin() {
