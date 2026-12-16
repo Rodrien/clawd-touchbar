@@ -1,8 +1,9 @@
 import AppKit
 import Foundation
 
-/// First-launch onboarding window. Shows the hooks snippet for the user to paste
-/// into ~/.claude/settings.json, with a "Copy" button. Passively listens for the
+/// First-launch onboarding window. Offers to install the hooks into
+/// ~/.claude/settings.json in one click (via HookInstaller), and still shows the
+/// snippet for anyone who'd rather paste it by hand, with a "Copy" button. Passively listens for the
 /// first real hook event to confirm the wiring works, then sets
 /// UserDefaults.onboardingComplete = true and dismisses.
 ///
@@ -23,6 +24,9 @@ final class OnboardingWindow: NSWindowController {
     }
 
     private var statusLabel: NSTextField!
+    private var installButton: NSButton!
+    private var removeButton: NSButton!
+    private var installStatusLabel: NSTextField!
     private var snippetView: NSTextView!
     private var instructionLabel: NSTextField!
     private var variantSegment: NSSegmentedControl!
@@ -55,7 +59,7 @@ final class OnboardingWindow: NSWindowController {
     }
 
     convenience init() {
-        let frame = NSRect(x: 0, y: 0, width: 560, height: 560)
+        let frame = NSRect(x: 0, y: 0, width: 560, height: 640)
         let style: NSWindow.StyleMask = [.titled, .closable]
         let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         window.title = "clawd-touchbar — one more step"
@@ -65,6 +69,14 @@ final class OnboardingWindow: NSWindowController {
         buildUI()
         startObserving()
         refreshSnippet()
+        refreshInstallState()
+    }
+
+    /// Re-reads settings.json each time the window comes up, since the user
+    /// may have edited it by hand since.
+    override func showWindow(_ sender: Any?) {
+        refreshInstallState()
+        super.showWindow(sender)
     }
 
     deinit {
@@ -80,15 +92,37 @@ final class OnboardingWindow: NSWindowController {
 
         let heading = NSTextField(labelWithString: "Connect to Claude Code")
         heading.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
-        heading.frame = NSRect(x: 24, y: 512, width: 512, height: 28)
+        heading.frame = NSRect(x: 24, y: 592, width: 512, height: 28)
         content.addSubview(heading)
 
         let body = NSTextField(wrappingLabelWithString:
-            "Paste this into ~/.claude/settings.json, save the file, and send a message in any claude session. Clawd will react, and this window will confirm the connection.")
+            "Clawd listens to Claude Code through hooks in ~/.claude/settings.json. Install them below, then send a message in any claude session. Clawd will react, and this window will confirm the connection.")
         body.font = NSFont.systemFont(ofSize: 13)
         body.textColor = .secondaryLabelColor
-        body.frame = NSRect(x: 24, y: 462, width: 512, height: 42)
+        body.frame = NSRect(x: 24, y: 534, width: 512, height: 50)
         content.addSubview(body)
+
+        installButton = NSButton(title: "Install Hooks", target: self, action: #selector(installTapped))
+        installButton.bezelStyle = .rounded
+        installButton.keyEquivalent = "\r"
+        installButton.frame = NSRect(x: 20, y: 498, width: 150, height: 28)
+        content.addSubview(installButton)
+
+        removeButton = NSButton(title: "Remove Hooks", target: self, action: #selector(removeTapped))
+        removeButton.bezelStyle = .rounded
+        removeButton.frame = NSRect(x: 172, y: 498, width: 140, height: 28)
+        content.addSubview(removeButton)
+
+        installStatusLabel = NSTextField(wrappingLabelWithString: "")
+        installStatusLabel.font = NSFont.systemFont(ofSize: 12)
+        installStatusLabel.textColor = .secondaryLabelColor
+        installStatusLabel.frame = NSRect(x: 24, y: 446, width: 512, height: 46)
+        content.addSubview(installStatusLabel)
+
+        let manual = NSTextField(labelWithString: "Or set it up by hand:")
+        manual.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        manual.frame = NSRect(x: 24, y: 418, width: 512, height: 18)
+        content.addSubview(manual)
 
         variantSegment = NSSegmentedControl(labels: ["Fresh file", "Add to existing"],
                                             trackingMode: .selectOne,
@@ -96,17 +130,17 @@ final class OnboardingWindow: NSWindowController {
                                             action: #selector(variantChanged))
         let defaultVariant = OnboardingWindow.detectDefaultVariant()
         variantSegment.selectedSegment = (defaultVariant == .freshFile) ? 0 : 1
-        variantSegment.frame = NSRect(x: 24, y: 426, width: 280, height: 26)
+        variantSegment.frame = NSRect(x: 24, y: 384, width: 280, height: 26)
         content.addSubview(variantSegment)
 
         instructionLabel = NSTextField(wrappingLabelWithString: "")
         instructionLabel.font = NSFont.systemFont(ofSize: 12)
         instructionLabel.textColor = .secondaryLabelColor
         // Four lines: the merge instructions list all 14 hook events.
-        instructionLabel.frame = NSRect(x: 24, y: 354, width: 512, height: 64)
+        instructionLabel.frame = NSRect(x: 24, y: 312, width: 512, height: 64)
         content.addSubview(instructionLabel)
 
-        let scroll = NSScrollView(frame: NSRect(x: 24, y: 108, width: 512, height: 238))
+        let scroll = NSScrollView(frame: NSRect(x: 24, y: 108, width: 512, height: 196))
         scroll.borderType = .lineBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = false
@@ -164,6 +198,15 @@ final class OnboardingWindow: NSWindowController {
                                 "PostToolUseFailure", "StopFailure", "PermissionRequest",
                                 "PreCompact", "PostCompact"]
 
+    /// The command every handled event runs. HookInstaller compares installed
+    /// hooks against it to spot outdated ones.
+    static let hookCommand = "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true"
+
+    /// One matcher group (match everything) running `hookCommand`.
+    static var matcherEntry: [String: Any] {
+        ["matcher": "", "hooks": [["type": "command", "command": hookCommand]]]
+    }
+
     /// Human-readable instruction shown above the snippet. Tells the user what
     /// to do with what's in the box.
     static func instructionText(variant: SnippetVariant) -> String {
@@ -186,18 +229,6 @@ final class OnboardingWindow: NSWindowController {
     /// Uses `--data-binary @-` so multi-KB Stop payloads with quotes/newlines
     /// pass through verbatim.
     static func snippetForClipboard(variant: SnippetVariant) -> String {
-        let curl = "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event"
-
-        let matcherEntry: [String: Any] = [
-            "matcher": "",
-            "hooks": [
-                [
-                    "type": "command",
-                    "command": curl
-                ]
-            ]
-        ]
-
         let payload: Any
         switch variant {
         case .freshFile:
@@ -215,6 +246,106 @@ final class OnboardingWindow: NSWindowController {
             options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         )).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         return pretty
+    }
+
+    // MARK: - One-click install
+
+    private func refreshInstallState() {
+        let total = OnboardingWindow.handledEvents.count
+        let status: HookInstaller.Status
+        let pluginEnabled: Bool
+        do {
+            let settings = try HookInstaller.load()
+            status = HookInstaller.status(of: settings)
+            pluginEnabled = HookInstaller.pluginEnabled(in: settings)
+        } catch {
+            showInstallMessage(error.localizedDescription, color: .systemRed)
+            installButton.isEnabled = false
+            removeButton.isEnabled = false
+            return
+        }
+        switch status {
+        case .notInstalled where pluginEnabled:
+            installButton.title = "Install Hooks"
+            installButton.isEnabled = true
+            removeButton.isEnabled = false
+            showInstallMessage("✓ The Clawd plugin for Claude Code is enabled and brings these hooks with it, so there's nothing to install here.", color: .systemGreen)
+        case .partial where pluginEnabled, .installed where pluginEnabled:
+            installButton.title = status == .installed ? "Hooks Installed" : "Update Hooks"
+            installButton.isEnabled = status != .installed
+            removeButton.isEnabled = true
+            showInstallMessage(OnboardingWindow.duplicateWarning, color: .systemOrange)
+        case .notInstalled:
+            installButton.title = "Install Hooks"
+            installButton.isEnabled = true
+            removeButton.isEnabled = false
+            showInstallMessage("Adds Clawd to \(total) events in ~/.claude/settings.json. Your other hooks and settings stay as they are, and a backup is saved next to the file first.")
+        case .partial(let missing, let outdated):
+            installButton.title = "Update Hooks"
+            installButton.isEnabled = true
+            removeButton.isEnabled = true
+            showInstallMessage(OnboardingWindow.partialStatusText(missing: missing, outdated: outdated), color: .systemOrange)
+        case .installed:
+            installButton.title = "Hooks Installed"
+            installButton.isEnabled = false
+            removeButton.isEnabled = true
+            showInstallMessage("✓ Clawd's hooks are installed on all \(total) events.", color: .systemGreen)
+        }
+    }
+
+    static let duplicateWarning = "The Clawd plugin for Claude Code is enabled and brings the same hooks, so every event reaches Clawd twice. Click Remove Hooks: the plugin is enough."
+
+    static func partialStatusText(missing: [String], outdated: [String]) -> String {
+        var parts: [String] = []
+        func events(_ list: [String]) -> String {
+            list.count == handledEvents.count ? "all \(list.count) events" : list.joined(separator: ", ")
+        }
+        if !missing.isEmpty { parts.append("missing on \(events(missing))") }
+        if !outdated.isEmpty { parts.append("outdated on \(events(outdated))") }
+        return "Clawd's hooks are " + parts.joined(separator: "; ") + ". Update to fix them."
+    }
+
+    private func showInstallMessage(_ text: String, color: NSColor = .secondaryLabelColor) {
+        installStatusLabel.stringValue = text
+        installStatusLabel.textColor = color
+    }
+
+    @objc private func installTapped() {
+        if (try? HookInstaller.load()).map(HookInstaller.pluginEnabled(in:)) == true {
+            let alert = NSAlert()
+            alert.messageText = "The Clawd plugin is already enabled"
+            alert.informativeText = "The plugin \(HookInstaller.pluginId) brings the same hooks. Installing them in settings.json as well sends every event twice. Clawd skips the copies, but you only need one of the two."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Install Anyway")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        do {
+            let backup = try HookInstaller.install()
+            refreshInstallState()
+            var message = "✓ Installed. Send a message in any claude session to test it."
+            if let backup { message += " Backup: \(backup.lastPathComponent)" }
+            showInstallMessage(message, color: .systemGreen)
+        } catch {
+            showInstallMessage(error.localizedDescription, color: .systemRed)
+        }
+    }
+
+    @objc private func removeTapped() {
+        let alert = NSAlert()
+        alert.messageText = "Remove Clawd's hooks?"
+        alert.informativeText = "Clawd's entries come out of ~/.claude/settings.json and it stops reacting to Claude Code. Your other hooks stay. A backup is saved first."
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            let backup = try HookInstaller.uninstall()
+            refreshInstallState()
+            var message = "Removed. Clawd won't hear from Claude Code until you install them again."
+            if let backup { message += " Backup: \(backup.lastPathComponent)" }
+            showInstallMessage(message)
+        } catch {
+            showInstallMessage(error.localizedDescription, color: .systemRed)
+        }
     }
 
     // MARK: - Actions

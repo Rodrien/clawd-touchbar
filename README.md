@@ -57,27 +57,35 @@ That creates a GitHub Release with `Clawd.dmg`, `Clawd.zip` and checksums attach
 
 ## Configure
 
-Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows an onboarding window with the exact snippet to paste into `~/.claude/settings.json`, with a "Copy" button. You can reopen it any time from the menu bar (**Show Setup…**).
+Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows a setup window. Click **Install Hooks** and Clawd adds itself to the 14 events below in `~/.claude/settings.json`. You can reopen the window any time from the menu bar (**Show Setup…**).
 
-If you'd rather wire it by hand, add this to your settings file:
+- **Your other hooks and settings are kept.** Clawd only adds, updates or removes its own entry, which it recognises by the `:53777/event` URL. That includes entries pasted by hand from an older snippet.
+- **It backs up first.** Before every change, the current file is copied next to it as `settings.json.clawd-backup-<date>-<time>`.
+- **It won't touch a file it can't parse.** If `settings.json` isn't valid JSON, Clawd says so and leaves it as it is.
+- The file is rewritten with sorted keys and two-space indentation, so expect a reformatting diff if you keep it in a dotfiles repo. A symlinked `settings.json` stays a symlink, and the file keeps its permissions.
+- The window shows whether the hooks are installed, missing on some events, or outdated. **Update Hooks** fixes the last two, and **Remove Hooks** takes Clawd's entries back out.
+
+The full guide, including how to roll back from a backup, is in [docs/hook-installation.md](docs/hook-installation.md).
+
+If you'd rather wire it by hand, the setup window also has the snippet with a **Copy** button. Or add this to your settings file:
 
 ```json
 {
   "hooks": {
-    "SessionStart":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "UserPromptSubmit":   [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PreToolUse":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PostToolUse":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PostToolUseFailure": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PermissionRequest":  [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "Notification":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "Stop":               [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "StopFailure":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PreCompact":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "PostCompact":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "SessionEnd":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "SubagentStart":      [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }],
-    "SubagentStop":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }]
+    "SessionStart":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "UserPromptSubmit":   [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PreToolUse":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PostToolUse":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PostToolUseFailure": [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PermissionRequest":  [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "Notification":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "Stop":               [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "StopFailure":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PreCompact":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "PostCompact":        [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "SessionEnd":         [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "SubagentStart":      [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }],
+    "SubagentStop":       [{ "matcher": "", "hooks": [{ "type": "command", "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }]
   }
 }
 ```
