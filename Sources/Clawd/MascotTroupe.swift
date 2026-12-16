@@ -57,6 +57,33 @@ enum MascotWalk {
             .key
     }
 
+    /// Lanes for mascots standing at `xs` when the lanes change: everyone is
+    /// dealt out again, left to right, each to the lane with the most room per
+    /// mascot so far. Keeping old lane numbers instead piled everyone into
+    /// lane 0 after switching from one lane (Along the Dock) to two.
+    static func distribute(xs: [CGFloat], lanes: [ClosedRange<CGFloat>]) -> [Int] {
+        guard !lanes.isEmpty else { return xs.map { _ in 0 } }
+        var counts = Array(repeating: 0, count: lanes.count)
+        var result = Array(repeating: 0, count: xs.count)
+        for i in xs.indices.sorted(by: { xs[$0] < xs[$1] }) {
+            let lane = pickLane(lanes: lanes, counts: counts) ?? 0
+            counts[lane] += 1
+            result[i] = lane
+        }
+        return result
+    }
+
+    /// The neighbouring lane a mascot that just reached the `upper` (or lower)
+    /// end of `lane` hops to, as if walking behind the Dock: only when that
+    /// lane has fewer mascots, so lanes even out and a lone Clawd roams both
+    /// sides. Lanes are ordered left to right.
+    static func hop(from lane: Int, upper: Bool, counts: [Int]) -> Int? {
+        let target = upper ? lane + 1 : lane - 1
+        guard counts.indices.contains(target), counts.indices.contains(lane),
+              counts[target] < counts[lane] else { return nil }
+        return target
+    }
+
     /// Lane for a newcomer: the one with the most room per mascot.
     static func pickLane(lanes: [ClosedRange<CGFloat>], counts: [Int]) -> Int? {
         lanes.indices.max { a, b in
@@ -130,7 +157,7 @@ final class MascotTroupe {
     /// Walkable x ranges in `view`. Mascots are spread over them and stay in
     /// theirs; changing the lanes moves anyone left outside.
     var lanes: [ClosedRange<CGFloat>] {
-        didSet { if lanes != oldValue { relane() } }
+        didSet { if lanes != oldValue { relane(redistribute: lanes.count != oldValue.count) } }
     }
 
     init(view: NSView, metrics: Metrics, lanes: [ClosedRange<CGFloat>]) {
@@ -256,10 +283,22 @@ final class MascotTroupe {
 
     /// Exposed for tests: one step for every walking mascot.
     func tick() {
+        var counts = laneCounts()
         for mascot in mascots.values where !isResting(mascot) && lanes.indices.contains(mascot.lane) {
+            let heading = mascot.direction
             (mascot.x, mascot.direction) = MascotWalk.step(
-                x: mascot.x, direction: mascot.direction, speed: mascot.speed,
+                x: mascot.x, direction: heading, speed: mascot.speed,
                 width: mascot.size.width, lane: lanes[mascot.lane])
+            // Turned at a lane end next to another lane: maybe carry on there.
+            if lanes.count > 1, mascot.direction != heading,
+               let target = MascotWalk.hop(from: mascot.lane, upper: heading > 0, counts: counts) {
+                counts[mascot.lane] -= 1
+                counts[target] += 1
+                mascot.lane = target
+                let range = MascotWalk.bounds(width: mascot.size.width, lane: lanes[target])
+                mascot.x = heading > 0 ? range.lowerBound : range.upperBound
+                mascot.direction = heading
+            }
             layout(mascot)
         }
         onTick?()
@@ -271,16 +310,29 @@ final class MascotTroupe {
         return counts
     }
 
-    /// After the lanes change, keep each mascot in its lane if it still
-    /// exists, else move it to the roomiest one, and pull it back inside.
-    private func relane() {
+    /// After the lanes change, pull every mascot back inside its lane. When the
+    /// number of lanes changed, deal everyone out again so they spread over
+    /// all of them; otherwise (the Dock's ends moved a little) each keeps its
+    /// lane unless it's gone.
+    private func relane(redistribute: Bool) {
         guard !lanes.isEmpty else { return }
+        if redistribute {
+            let all = Array(mascots.values)
+            for (mascot, lane) in zip(all, MascotWalk.distribute(xs: all.map(\.x), lanes: lanes)) {
+                mascot.lane = lane
+            }
+        }
         for mascot in mascots.values {
             if !lanes.indices.contains(mascot.lane) {
                 mascot.lane = MascotWalk.pickLane(lanes: lanes, counts: laneCounts()) ?? 0
             }
             let range = MascotWalk.bounds(width: mascot.size.width, lane: lanes[mascot.lane])
-            mascot.x = min(max(mascot.x, range.lowerBound), range.upperBound)
+            if redistribute && !range.contains(mascot.x) {
+                // Dealt to another lane: a random spot, not a pile-up at its end.
+                mascot.x = CGFloat.random(in: range)
+            } else {
+                mascot.x = min(max(mascot.x, range.lowerBound), range.upperBound)
+            }
             layout(mascot)
         }
     }

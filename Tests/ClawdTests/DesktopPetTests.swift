@@ -414,6 +414,54 @@ final class MascotStageGroupTests: XCTestCase {
     }
 }
 
+final class LaneSpreadTests: XCTestCase {
+
+    private let beside: [ClosedRange<CGFloat>] = [8...234, 1205...1432]
+
+    func testDistribute_splitsEveryoneOverBothStrips() {
+        // Five Clawds that were all on the left half (Along the Dock -> Beside).
+        let lanes = MascotWalk.distribute(xs: [10, 50, 90, 130, 170], lanes: beside)
+        let left = lanes.filter { $0 == 0 }.count
+        XCTAssertEqual(Set([left, lanes.count - left]), [2, 3], "five Clawds split 3/2")
+        XCTAssertEqual(MascotWalk.distribute(xs: [5], lanes: [0...100]), [0])
+        XCTAssertEqual(MascotWalk.distribute(xs: [], lanes: beside), [])
+    }
+
+    func testHop_onlyTowardsAFullerNeighbour() {
+        XCTAssertEqual(MascotWalk.hop(from: 0, upper: true, counts: [1, 0]), 1, "a lone Clawd crosses")
+        XCTAssertEqual(MascotWalk.hop(from: 1, upper: false, counts: [0, 1]), 0, "and comes back")
+        XCTAssertNil(MascotWalk.hop(from: 0, upper: true, counts: [1, 1]), "balanced strips stay put")
+        XCTAssertNil(MascotWalk.hop(from: 0, upper: false, counts: [2, 0]), "screen edge: no lane there")
+        XCTAssertNil(MascotWalk.hop(from: 0, upper: true, counts: [1]), "one lane: nowhere to go")
+    }
+
+    func testTroupe_switchingToTwoLanes_usesBoth_andALoneClawdCrosses() {
+        let metrics = MascotTroupe.Metrics(pointsPerSpritePixel: 0.5, footprint: NSSize(width: 36, height: 32),
+                                           speeds: 40...40)
+        let troupe = MascotTroupe(view: NSView(frame: NSRect(x: 0, y: 0, width: 1440, height: 88)),
+                                  metrics: metrics, lanes: [8...1432])
+        for id in ["a", "b", "c", "d"] { troupe.add(id: id, colorSlot: 0, isSubagent: false) }
+        troupe.lanes = beside
+        let byLane = Dictionary(grouping: troupe.mascots.values, by: \.lane).mapValues(\.count)
+        XCTAssertEqual(byLane[0], 2)
+        XCTAssertEqual(byLane[1], 2)
+        for mascot in troupe.mascots.values {
+            let lane = beside[mascot.lane]
+            XCTAssertTrue(mascot.x >= lane.lowerBound && mascot.x + mascot.size.width <= lane.upperBound)
+        }
+
+        for id in ["b", "c", "d"] { troupe.remove(id: id) }
+        let lone = troupe.mascots.values.first!
+        lone.lane = 0
+        lone.x = 234 - 36 - 1
+        lone.direction = 1
+        troupe.tick()
+        XCTAssertEqual(lone.lane, 1, "reaching the Dock, it carries on in the right strip")
+        XCTAssertEqual(lone.x, 1205)
+        XCTAssertEqual(lone.direction, 1)
+    }
+}
+
 final class DesktopPetPreferenceTests: XCTestCase {
 
     func testSize_defaultsToMedium_andRoundTrips() {

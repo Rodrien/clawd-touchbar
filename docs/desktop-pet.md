@@ -17,7 +17,7 @@ Open the Clawd menu in the menu bar and pick **Settings › Desktop Pet**:
 |---|---|
 | **Off** | No Clawds on the desktop. The default. |
 | **Along the Dock** | Clawds walk the full width of the screen, standing on top of the Dock. If the Dock autohides or sits on the left or right, they walk on the bottom edge of the screen instead. |
-| **Beside the Dock** | Clawds stay in the empty strips left and right of a bottom Dock, so they never cover its icons. If the Dock autohides or sits on a side, there is nothing to stand beside, so they walk the whole bottom edge. If the Dock is so wide that no strip fits a Clawd, they stand on top of it, as in Along the Dock. |
+| **Beside the Dock** | Clawds stay in the empty strips left and right of a bottom Dock, so they never cover its icons. They spread over both strips, and a Clawd reaching the Dock hops across to the other strip when it has fewer Clawds, as if it walked behind the Dock, so even a single Clawd uses both sides. If the Dock autohides or sits on a side, there is nothing to stand beside, so they walk the whole bottom edge. If the Dock is so wide that no strip fits a Clawd, they stand on top of it, as in Along the Dock. |
 
 The choice takes effect immediately and is saved in Clawd's preferences (`defaults read dev.bhavya.clawd-touchbar desktopPet`: `off`, `alongDock` or `besideDock`). It is separate from **Show Clawd on: Touch Bar / Menu Bar Only**, so a Touch Bar Mac can show Clawds in both places.
 
