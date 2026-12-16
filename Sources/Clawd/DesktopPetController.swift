@@ -21,22 +21,23 @@ import AppKit
 final class DesktopPetController: MascotStage {
     static let shared = DesktopPetController()
 
-    /// One point per GIF pixel makes Clawd ~60pt tall, and is an exact 2:1
-    /// (Retina) or 1:1 scale, so nearest-neighbour scaling keeps every pixel
-    /// square. Sleeping Clawds stay put (and the timer slows down) instead of
+    /// Half a point per GIF pixel makes Clawd ~30pt tall, about the size of a
+    /// Dock icon's label, and is an exact 1:1 scale on Retina (one device
+    /// pixel per sprite pixel), so every pixel stays square. One point per
+    /// pixel (~60pt) looked huge next to the Dock. Sleeping Clawds stay put (and the timer slows down) instead of
     /// sleepwalking across the desktop.
     static let metrics = MascotTroupe.Metrics(
-        pointsPerSpritePixel: 1.0,
-        footprint: NSSize(width: 72, height: 64),
+        pointsPerSpritePixel: 0.5,
+        footprint: NSSize(width: 36, height: 32),
         subagentScale: 0.75,
-        speeds: 0.8...1.4,
+        speeds: 0.4...0.7,
         tickInterval: 0.03,
         restingStates: [.sleeping],
         restingTickInterval: 0.25,
         crisp: true
     )
-    /// Fits the tallest sprite (170 GIF pixels, props included) at 1 pt/pixel.
-    static let windowHeight: CGFloat = 176
+    /// Fits the tallest sprite (170 GIF pixels, props included) at 0.5 pt/pixel.
+    static let windowHeight: CGFloat = 88
     /// How often the Dock is re-measured while the pet shows, to catch Dock
     /// preference changes and apps launching (Beside the Dock) that post no
     /// notification we can rely on.

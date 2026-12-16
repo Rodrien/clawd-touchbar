@@ -23,7 +23,7 @@ The choice takes effect immediately and is saved in Clawd's preferences (`defaul
 
 ## What you see
 
-The same Clawds as on the Touch Bar: one per live Claude Code session, a smaller one per running subagent in its parent's colour, and the same sprites for each state. Clawd is drawn at one point per sprite pixel, about 60 points tall, with nearest-neighbour scaling so the pixel art stays sharp.
+The same Clawds as on the Touch Bar: one per live Claude Code session, a smaller one per running subagent in its parent's colour, and the same sprites for each state. Clawd is drawn at half a point per sprite pixel, about 30 points tall, with nearest-neighbour scaling so the pixel art stays sharp.
 
 When no session is live, a single sleeping Clawd stays on the desktop, as on the Touch Bar. That way you can tell the pet is on. Sleeping Clawds don't walk; everyone else strolls back and forth.
 
@@ -33,7 +33,7 @@ When no session is live, a single sleeping Clawd stays on the desktop, as on the
 
 Click a Clawd to jump to its session's terminal. It's the same as tapping it on the Touch Bar, so it lands in the same place (see [Tap to jump](tap-to-jump.md)). A subagent Clawd jumps to its parent session.
 
-Clicks anywhere else go through to whatever is underneath, so the pet never gets in the way of the windows behind it. How that works: the pet's window ignores the mouse by default. About 30 times a second while Clawds walk (4 times a second while they all sleep), Clawd checks whether the cursor is over one of them, and only then lets the window take the click. The clickable area is the Clawd's body, about 72 × 64 points from the ground up, not the props around him such as thought bubbles. Clicking a Clawd doesn't take focus away from the app you're in.
+Clicks anywhere else go through to whatever is underneath, so the pet never gets in the way of the windows behind it. How that works: the pet's window ignores the mouse by default. About 30 times a second while Clawds walk (4 times a second while they all sleep), Clawd checks whether the cursor is over one of them, and only then lets the window take the click. The clickable area is the Clawd's body, about 36 × 32 points from the ground up, not the props around him such as thought bubbles. Clicking a Clawd doesn't take focus away from the app you're in.
 
 Clicking an empty part of the desktop never jumps anywhere, unlike tapping empty Touch Bar space.
 
