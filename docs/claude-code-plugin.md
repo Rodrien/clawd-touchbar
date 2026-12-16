@@ -77,11 +77,11 @@ Clawd copes with this: its listener drops an event whose JSON body matches one i
 - A `Stop` that arrives while a tool is still pending means the tool failed, and Clawd shows the error pose. The second copy of that `Stop` found nothing pending and switched Clawd straight to the "your turn" pose, so the error flashed for a few milliseconds.
 - Every repeated event re-ran the sprite cross-fade and advanced the per-state sprite rotation twice, so states with two sprites always showed the same one.
 
-Still, two `curl` processes per event is wasted work. After installing the plugin, delete the Clawd entries from `~/.claude/settings.json`: every hook whose command posts to `http://127.0.0.1:53777/event`. Leave any other hooks alone. Going the other way, if you prefer `settings.json`, uninstall the plugin.
+Still, two `curl` processes per event is wasted work. After installing the plugin, take the Clawd entries out of `~/.claude/settings.json`: click **Remove Hooks** in the setup window, or delete by hand every hook whose command posts to `http://127.0.0.1:53777/event`, leaving any other hooks alone. Going the other way, if you prefer `settings.json`, uninstall the plugin.
 
 ### The setup window
 
-Clawd's setup window (menu bar › **Show Setup…**) shows the `settings.json` snippet, and a pending change adds an **Install Hooks** button that writes it for you. Both are the settings route. If you installed the plugin, skip them: the plugin already covers the hooks. The window's "Waiting…" indicator turns to "Connected!" on the first hook event of either kind, so you can still use it to check the plugin works.
+Clawd's setup window (menu bar › **Show Setup…**) is the settings route: its **Install Hooks** button writes the hooks into `settings.json`, and it also shows the snippet. It reads `enabledPlugins` in `~/.claude/settings.json`, so it knows when this plugin is enabled. It then says there's nothing to install, asks before installing the settings hooks anyway, and suggests **Remove Hooks** if both are present. See [Hook installation](hook-installation.md). The window's "Waiting…" indicator turns to "Connected!" on the first hook event of either kind, so you can still use it to check the plugin works.
 
 ## What the hook runs
 
@@ -91,7 +91,7 @@ Every one of the 14 events (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `P
 curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true
 ```
 
-It differs from the `settings.json` snippet in four places, all so that the hook stays silent and fast when Clawd isn't there:
+It's the same command the setup window and the README snippet use. Its flags keep the hook silent and fast when Clawd isn't there:
 
 | Flag | Why |
 |---|---|
