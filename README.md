@@ -129,7 +129,7 @@ A Clawd appears on the first event its session sends, so sessions already runnin
 
 ### Tap to jump
 
-Tap a Clawd to bring its session's terminal to the front. Tap an empty part of the stage to jump to whichever session needs you most: one asking for input first, then one that just failed, then one that just finished. With only one session running, any tap goes to it.
+Tap a Clawd to bring its session's terminal to the front. Tap an empty part of the stage to jump to whichever session needs you most: one asking for input first, then one that just failed, then one that just finished. With only one session running, any tap goes to it. The full guide, with how it works and troubleshooting, is in [docs/tap-to-jump.md](docs/tap-to-jump.md).
 
 Clawd finds the session's `claude` process by its session id (Claude Code records each running process in `~/.claude/sessions/`), or by working directory if that fails. It then walks up the process's parents to the app hosting it (Terminal, iTerm2, Ghostty, VS Code, Cursor, Orca, ...) and brings that app forward. Where the app allows, it goes further:
 

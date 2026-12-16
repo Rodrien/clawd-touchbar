@@ -6,3 +6,10 @@ Package.resolved
 *.swp
 *.xcodeproj/
 dist/
+
+# Obsidian vault in docs/: share the settings, not each person's workspace
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+docs/.obsidian/plugins/
+docs/.obsidian/hotkeys.json
+docs/.trash/
