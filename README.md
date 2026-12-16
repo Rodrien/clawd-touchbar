@@ -65,6 +65,8 @@ Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first l
 - The file is rewritten with sorted keys and two-space indentation, so expect a reformatting diff if you keep it in a dotfiles repo. A symlinked `settings.json` stays a symlink, and the file keeps its permissions.
 - The window shows whether the hooks are installed, missing on some events, or outdated. **Update Hooks** fixes the last two, and **Remove Hooks** takes Clawd's entries back out.
 
+The full guide, including how to roll back from a backup, is in [docs/hook-installation.md](docs/hook-installation.md).
+
 If you'd rather wire it by hand, the setup window also has the snippet with a **Copy** button. Or add this to your settings file:
 
 ```json
