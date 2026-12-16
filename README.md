@@ -131,11 +131,18 @@ A Clawd appears on the first event its session sends, so sessions already runnin
 
 Tap a Clawd to bring its session's terminal to the front. Tap an empty part of the stage to jump to whichever session needs you most: one asking for input first, then one that just failed, then one that just finished. With only one session running, any tap goes to it.
 
-Clawd matches the session's working directory to a running `claude` process, then walks up its parent processes to the app hosting it (Terminal, iTerm2, Ghostty, VS Code, Cursor, Orca, ...). No Accessibility permission is needed. The trade-offs that come with that:
+Clawd finds the session's `claude` process by its session id (Claude Code records each running process in `~/.claude/sessions/`), or by working directory if that fails. It then walks up the process's parents to the app hosting it (Terminal, iTerm2, Ghostty, VS Code, Cursor, Orca, ...) and brings that app forward. Where the app allows, it goes further:
 
-- It raises the app, not a specific window or tab inside it.
-- Two sessions in the same directory are indistinguishable; you get whichever is found first.
+| App | Lands on | How |
+|---|---|---|
+| Orca | The session's worktree, tab and pane | Orca puts a terminal handle in each terminal's environment; Clawd passes it to `orca terminal switch`. Needs the `orca` CLI, which ships inside Orca.app. |
+| Terminal, iTerm2 | The session's window and tab (and split, in iTerm2) | AppleScript picks the tab whose tty is the session's. The first time, macOS asks whether Clawd may control the app. If you say no, Clawd just brings the app forward; to change your mind later, go to System Settings › Privacy & Security › Automation. |
+| Anything else | The app | Brings the app forward. Which window or tab you land on is up to the app. |
+
+No Accessibility permission is needed. Limitations:
+
 - Sessions inside `tmux` or `screen` can't be traced back to a terminal app, so tapping them does nothing.
+- If Clawd can't find the session's process by id (say, an older Claude Code that doesn't record it), two sessions in the same directory can't be told apart, and you get whichever it finds first.
 
 ### Menu bar
 

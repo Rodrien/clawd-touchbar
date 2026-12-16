@@ -112,22 +112,23 @@ final class MascotRegistryTests: XCTestCase {
         registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
         registry.handle(event: pre("B", "Bash", "b1"), context: ctx("B", cwd: "/repo/b"))
         registry.handle(event: pre("B", "Read", "x1"), context: ctx("B", "ag", cwd: "/repo/b/.worktrees/w"))
-        XCTAssertEqual(registry.focusTarget(tappedMascot: "A"), "/repo/a")
-        XCTAssertEqual(registry.focusTarget(tappedMascot: "B/ag"), "/repo/b", "subagent cwd must not replace parent's")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: "A"), SessionFocuser.Target(sessionId: "A", cwd: "/repo/a"))
+        XCTAssertEqual(registry.focusTarget(tappedMascot: "B/ag")?.cwd, "/repo/b", "subagent cwd must not replace parent's")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: "B/ag")?.sessionId, "B", "subagent jumps to its parent session")
     }
 
     func testFocusTarget_missPrefersSessionAskingForInput() {
         registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
         registry.handle(event: .stop(.init(sessionId: "B", stopHookActive: nil)), context: ctx("B", cwd: "/repo/b"))
         registry.handle(event: .permissionRequest(.init(sessionId: "C", toolName: "Bash")), context: ctx("C", cwd: "/repo/c"))
-        XCTAssertEqual(registry.focusTarget(tappedMascot: nil), "/repo/c")
-        XCTAssertEqual(registry.focusTarget(tappedMascot: MascotRegistry.placeholderId), "/repo/c")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: nil)?.cwd, "/repo/c")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: MascotRegistry.placeholderId)?.cwd, "/repo/c")
     }
 
     func testFocusTarget_missWithNothingWaiting_onlyResolvesALoneSession() {
         XCTAssertNil(registry.focusTarget(tappedMascot: nil))
         registry.handle(event: pre("A", "Bash", "a1"), context: ctx("A", cwd: "/repo/a"))
-        XCTAssertEqual(registry.focusTarget(tappedMascot: nil), "/repo/a")
+        XCTAssertEqual(registry.focusTarget(tappedMascot: nil)?.cwd, "/repo/a")
         registry.handle(event: pre("B", "Bash", "b1"), context: ctx("B", cwd: "/repo/b"))
         XCTAssertNil(registry.focusTarget(tappedMascot: nil), "two busy sessions: ambiguous")
     }
