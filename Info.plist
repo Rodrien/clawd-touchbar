@@ -20,6 +20,8 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Clawd selects the Terminal or iTerm2 tab running a Claude Code session when you tap its Clawd.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Bhavya Barri. Licensed under AGPL-3.0.</string>
 </dict>

@@ -150,7 +150,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let item = NSMenuItem(title: "\(name) — \(detail)", action: #selector(focusSession(_:)), keyEquivalent: "")
         item.target = self
         item.image = dot(slot: session.colorSlot)
-        item.representedObject = session.cwd
+        item.representedObject = session.mascotId   // resolved to its session like a Touch Bar tap
         item.isEnabled = session.cwd != nil
         item.toolTip = session.cwd.map { "Jump to \($0)" }
         if session.state == .asking {
@@ -181,8 +181,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     // MARK: - Actions
 
     @objc private func focusSession(_ sender: NSMenuItem) {
-        guard let cwd = sender.representedObject as? String else { return }
-        hooks.focus(cwd)
+        guard let mascotId = sender.representedObject as? String else { return }
+        hooks.focus(mascotId)
     }
 
     @objc private func togglePause() {

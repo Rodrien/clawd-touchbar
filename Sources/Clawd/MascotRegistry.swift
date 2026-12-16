@@ -173,25 +173,29 @@ final class MascotRegistry {
         if finished { scheduleFarewell(key) }
     }
 
-    /// Working directory to jump to when the Touch Bar is tapped. A tapped
+    /// Session to jump to when a mascot (or its menu row) is tapped. A tapped
     /// mascot resolves to its session (subagents to their parent). A tap that
     /// misses every mascot picks the session that most needs the user: one
     /// asking for input, then one that just finished, then any lone session.
-    func focusTarget(tappedMascot id: String?) -> String? {
+    func focusTarget(tappedMascot id: String?) -> SessionFocuser.Target? {
         if let id, let key = entries.keys.first(where: { $0.id == id }),
-           let cwd = sessionCwds[key.session] {
-            return cwd
+           let target = target(for: key.session) {
+            return target
         }
         let sessions = entries.filter { $0.key.agent == nil }
         for wanted in [ClawdState.asking, .error, .awaiting] {
             if let hit = sessions.first(where: { $0.value.machine.currentState == wanted }),
-               let cwd = sessionCwds[hit.key.session] {
-                return cwd
+               let target = target(for: hit.key.session) {
+                return target
             }
         }
         let live = Set(entries.keys.map(\.session))
-        if live.count == 1, let only = live.first { return sessionCwds[only] }
+        if live.count == 1, let only = live.first { return target(for: only) }
         return nil
+    }
+
+    private func target(for session: String) -> SessionFocuser.Target? {
+        sessionCwds[session].map { SessionFocuser.Target(sessionId: session, cwd: $0) }
     }
 
     /// Evicts mascots that have gone quiet. Exposed for tests.

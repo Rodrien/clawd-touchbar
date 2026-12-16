@@ -43,17 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Tap a Clawd to jump to its session's terminal; tap empty stage to
         // jump to whichever session is waiting on you.
         TouchBarController.shared.onTap = { [weak self] mascotId in
-            guard let self else { return }
-            guard let cwd = self.registry.focusTarget(tappedMascot: mascotId) else {
-                FileHandle.standardOutput.write(Data("clawd-touchbar: tap -> no session to focus\n".utf8))
-                return
-            }
-            self.focusSession(cwd: cwd)
+            self?.focusSession(tappedMascot: mascotId)
         }
 
         let menu = StatusMenu(hooks: .init(
             sessions: { [weak self] in self?.registry.sessions ?? [] },
-            focus: { [weak self] cwd in self?.focusSession(cwd: cwd) },
+            focus: { [weak self] mascotId in self?.focusSession(tappedMascot: mascotId) },
             showSetup: { [weak self] in self?.showOnboarding() },
             isDemoRunning: { [weak self] in self?.demoTimer != nil },
             setDemoRunning: { [weak self] on in on ? self?.startDemoCycle() : self?.stopDemoCycle() },
@@ -120,16 +115,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FileHandle.standardOutput.write(Data("clawd-touchbar: \(message)\n".utf8))
     }
 
-    /// Bring the terminal hosting the session in `cwd` to the front.
-    private func focusSession(cwd: String) {
-        // libproc scans every process; keep it off the main thread.
+    /// Bring the terminal (pane, tab) hosting the tapped mascot's session to
+    /// the front; nil means a tap on empty stage.
+    private func focusSession(tappedMascot mascotId: String?) {
+        guard let target = registry.focusTarget(tappedMascot: mascotId) else {
+            log("tap -> no session to focus")
+            return
+        }
+        // Scans every process and may run the orca CLI or osascript; keep it
+        // off the main thread.
         DispatchQueue.global(qos: .userInitiated).async {
-            let app = SessionFocuser.hostingApp(forSessionIn: cwd)
-            DispatchQueue.main.async {
-                let name = app.map { $0.localizedName ?? "?" } ?? "nothing (no terminal app found)"
-                FileHandle.standardOutput.write(Data("clawd-touchbar: focus \(name) for \(cwd)\n".utf8))
-                if let app { SessionFocuser.activate(app) }
-            }
+            let result = SessionFocuser.focus(target)
+            FileHandle.standardOutput.write(Data("clawd-touchbar: focus \(result) for \(target.cwd)\n".utf8))
         }
     }
 
