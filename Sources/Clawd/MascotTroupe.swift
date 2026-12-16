@@ -309,9 +309,13 @@ final class MascotTroupe {
     /// NSImageView plays GIFs in a sublayer it creates (and may replace) on
     /// its own, so the filter goes on every layer below the view's, checked
     /// each layout. Setting it only when different keeps ticks cheap.
+    ///
+    /// Enlarging uses nearest-neighbour so pixels stay square. Shrinking (the
+    /// smaller desktop sizes, below one device pixel per sprite pixel) uses
+    /// linear filtering: nearest would drop whole rows and columns of pixels.
     private static func useNearestFilter(_ layer: CALayer) {
         if layer.magnificationFilter != .nearest { layer.magnificationFilter = .nearest }
-        if layer.minificationFilter != .nearest { layer.minificationFilter = .nearest }
+        if layer.minificationFilter != .linear { layer.minificationFilter = .linear }
         for sublayer in layer.sublayers ?? [] { useNearestFilter(sublayer) }
     }
 

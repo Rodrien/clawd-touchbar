@@ -21,9 +21,23 @@ Open the Clawd menu in the menu bar and pick **Settings › Desktop Pet**:
 
 The choice takes effect immediately and is saved in Clawd's preferences (`defaults read dev.bhavya.clawd-touchbar desktopPet`: `off`, `alongDock` or `besideDock`). It is separate from **Show Clawd on: Touch Bar / Menu Bar Only**, so a Touch Bar Mac can show Clawds in both places.
 
+### Size
+
+The same submenu has a **Size** section:
+
+| Size | Points per sprite pixel | Clawd's height |
+|---|---|---|
+| Extra Small | 0.25 (the Touch Bar's size) | ~15 pt |
+| Small | 0.375 | ~23 pt |
+| **Medium** (default) | 0.5 | ~30 pt |
+| Large | 0.75 | ~45 pt |
+| Extra Large | 1.0 | ~60 pt |
+
+Walking speed and the clickable area scale with the size, so a small Clawd strolls rather than sprints. Changing the size redraws the pet straight away. It's saved as `desktopPetSize` (`extraSmall` … `extraLarge`).
+
 ## What you see
 
-The same Clawds as on the Touch Bar: one per live Claude Code session, a smaller one per running subagent in its parent's colour, and the same sprites for each state. Clawd is drawn at half a point per sprite pixel, about 30 points tall, with nearest-neighbour scaling so the pixel art stays sharp.
+The same Clawds as on the Touch Bar: one per live Claude Code session, a smaller one per running subagent in its parent's colour, and the same sprites for each state. At the default size Clawd is drawn at half a point per sprite pixel, about 30 points tall: on a Retina display that's exactly one screen pixel per sprite pixel. Sizes that enlarge the art use nearest-neighbour scaling, so the pixels stay square. Sizes that shrink it (Extra Small and Small on Retina, and every size up to Medium on a non-Retina display) use smooth scaling instead, because nearest-neighbour would drop whole rows of pixels.
 
 When no session is live, a single sleeping Clawd stays on the desktop, as on the Touch Bar. That way you can tell the pet is on. Sleeping Clawds don't walk; everyone else strolls back and forth.
 
@@ -33,7 +47,7 @@ When no session is live, a single sleeping Clawd stays on the desktop, as on the
 
 Click a Clawd to jump to its session's terminal. It's the same as tapping it on the Touch Bar, so it lands in the same place (see [Tap to jump](tap-to-jump.md)). A subagent Clawd jumps to its parent session.
 
-Clicks anywhere else go through to whatever is underneath, so the pet never gets in the way of the windows behind it. How that works: the pet's window ignores the mouse by default. About 30 times a second while Clawds walk (4 times a second while they all sleep), Clawd checks whether the cursor is over one of them, and only then lets the window take the click. The clickable area is the Clawd's body, about 36 × 32 points from the ground up, not the props around him such as thought bubbles. Clicking a Clawd doesn't take focus away from the app you're in.
+Clicks anywhere else go through to whatever is underneath, so the pet never gets in the way of the windows behind it. How that works: the pet's window ignores the mouse by default. About 30 times a second while Clawds walk (4 times a second while they all sleep), Clawd checks whether the cursor is over one of them, and only then lets the window take the click. The clickable area is the Clawd's body (about 36 × 32 points at Medium, scaling with the size) from the ground up, not the props around him such as thought bubbles. Clicking a Clawd doesn't take focus away from the app you're in.
 
 Clicking an empty part of the desktop never jumps anywhere, unlike tapping empty Touch Bar space.
 

@@ -19,6 +19,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var setDisplayMode: (DisplayMode) -> Void
         var desktopPet: () -> DesktopPetPlacement
         var setDesktopPet: (DesktopPetPlacement) -> Void
+        var desktopPetSize: () -> DesktopPetSize
+        var setDesktopPetSize: (DesktopPetSize) -> Void
     }
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -159,6 +161,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             choice.toolTip = tip
             menu.addItem(choice)
         }
+
+        menu.addItem(.separator())
+        let header = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        let currentSize = hooks.desktopPetSize()
+        for size in DesktopPetSize.allCases {
+            let choice = item("\(size.title) (~\(size.approximateHeight) pt)", action: #selector(chooseDesktopPetSize(_:)))
+            choice.representedObject = size.rawValue
+            choice.state = size == currentSize ? .on : .off
+            choice.indentationLevel = 1
+            menu.addItem(choice)
+        }
         return menu
     }
 
@@ -231,6 +246,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         guard let raw = sender.representedObject as? String,
               let placement = DesktopPetPlacement(rawValue: raw) else { return }
         hooks.setDesktopPet(placement)
+    }
+
+    @objc private func chooseDesktopPetSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let size = DesktopPetSize(rawValue: raw) else { return }
+        hooks.setDesktopPetSize(size)
     }
 
     @objc private func toggleLaunchAtLogin() {

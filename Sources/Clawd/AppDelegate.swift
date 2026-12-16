@@ -69,7 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             displayMode: { [weak self] in self?.effectiveDisplayMode ?? .menuBarOnly },
             setDisplayMode: { [weak self] mode in self?.setDisplayMode(mode) },
             desktopPet: { Preferences.desktopPetPlacement },
-            setDesktopPet: { [weak self] placement in self?.setDesktopPet(placement) }
+            setDesktopPet: { [weak self] placement in self?.setDesktopPet(placement) },
+            desktopPetSize: { Preferences.desktopPetSize },
+            setDesktopPetSize: { [weak self] size in self?.setDesktopPetSize(size) }
         ))
         statusMenu = menu
         registry.onChange = { [weak self, weak menu] in
@@ -135,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDesktopPet()
     }
 
+    private func setDesktopPetSize(_ size: DesktopPetSize) {
+        guard size != Preferences.desktopPetSize else { return }
+        Preferences.desktopPetSize = size
+        applyDesktopPet()
+    }
+
     /// Shows, moves or removes the desktop pet window to match the setting.
     /// Independent of the display mode. Safe to call repeatedly.
     private func applyDesktopPet() {
@@ -146,9 +154,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if effectiveDisplayMode != .touchBar { stopDemoCycle() }
             return
         }
-        let wasInstalled = pet.isInstalled
-        pet.install(placement: placement)
-        if !wasInstalled { registry.syncStage() }
+        if pet.install(placement: placement, size: Preferences.desktopPetSize) {
+            registry.syncStage()
+        }
     }
 
     private func log(_ message: String) {

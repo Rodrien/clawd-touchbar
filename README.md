@@ -146,7 +146,7 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 | Live sessions | One row per session: project folder, what it's doing, and how many subagents it has running. The dot matches its Clawd's colour on the Touch Bar; sessions waiting on you are in bold. Click a row to jump to its terminal, same as tapping its Clawd. |
 | **Pause Touch Bar** (⌘P) | Hands the Touch Bar back to the focused app (Safari tabs, QuickType, ...) for a while, without quitting. Clawd keeps tracking sessions in the background. Tapping the orange square in the Control Strip toggles this too. Touch Bar mode only. |
 | **Settings › Show Clawd on** | **Touch Bar** or **Menu Bar Only**. Takes effect immediately and is remembered across launches. Switching back to the Touch Bar brings every live session's Clawd with it. On a Mac without a Touch Bar, menu-bar-only is the only option. |
-| **Settings › Desktop Pet** | **Off**, **Along the Dock** or **Beside the Dock**. See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
+| **Settings › Desktop Pet** | **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
 | **Settings › Launch at Login** | Starts Clawd when you log in. macOS may ask you to approve it in System Settings › General › Login Items. |
 | **Settings › Demo Mode** | Cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Available while Clawds are on the Touch Bar or the desktop. |
 | **Show Setup…** | Reopens the onboarding window with the hooks snippet. |
@@ -154,7 +154,7 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 
 ### Desktop pet
 
-Any Mac can also have its Clawds walk along the bottom of the screen, next to the Dock. Pick a placement under **Settings › Desktop Pet** in the menu bar; it takes effect immediately and is remembered. It's off by default.
+Any Mac can also have its Clawds walk along the bottom of the screen, next to the Dock. Pick a placement and a size under **Settings › Desktop Pet** in the menu bar; both take effect immediately and are remembered. It's off by default.
 
 - **Along the Dock:** Clawds walk the full width of the screen, standing on top of the Dock. When the Dock autohides or sits on the left or right, they walk on the bottom edge of the screen.
 - **Beside the Dock:** Clawds stay in the empty space left and right of a bottom Dock and never cover its icons. With no Dock at the bottom, they walk the bottom edge.

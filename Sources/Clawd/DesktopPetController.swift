@@ -21,23 +21,33 @@ import AppKit
 final class DesktopPetController: MascotStage {
     static let shared = DesktopPetController()
 
-    /// Half a point per GIF pixel makes Clawd ~30pt tall, about the size of a
-    /// Dock icon's label, and is an exact 1:1 scale on Retina (one device
-    /// pixel per sprite pixel), so every pixel stays square. One point per
-    /// pixel (~60pt) looked huge next to the Dock. Sleeping Clawds stay put (and the timer slows down) instead of
-    /// sleepwalking across the desktop.
-    static let metrics = MascotTroupe.Metrics(
-        pointsPerSpritePixel: 0.5,
-        footprint: NSSize(width: 36, height: 32),
-        subagentScale: 0.75,
-        speeds: 0.4...0.7,
-        tickInterval: 0.03,
-        restingStates: [.sleeping],
-        restingTickInterval: 0.25,
-        crisp: true
-    )
-    /// Fits the tallest sprite (170 GIF pixels, props included) at 0.5 pt/pixel.
-    static let windowHeight: CGFloat = 88
+    /// Metrics at `size`. Footprint, window height and walking speed all scale
+    /// with the sprite, so a small Clawd doesn't sprint. The default, Medium
+    /// (0.5 pt per GIF pixel, ~30pt), is an exact 1:1 on Retina; one point per
+    /// pixel (~60pt) looked huge next to the Dock. Sleeping Clawds stay put
+    /// (and the timer slows down) instead of sleepwalking across the desktop.
+    static func metrics(for size: DesktopPetSize) -> MascotTroupe.Metrics {
+        let s = size.pointsPerSpritePixel
+        return MascotTroupe.Metrics(
+            pointsPerSpritePixel: s,
+            footprint: NSSize(width: 72 * s, height: 64 * s),
+            subagentScale: 0.75,
+            speeds: (0.8 * s)...(1.4 * s),
+            tickInterval: 0.03,
+            restingStates: [.sleeping],
+            restingTickInterval: 0.25,
+            crisp: true
+        )
+    }
+
+    /// Fits the tallest sprite (170 GIF pixels, props included), with a margin.
+    static func windowHeight(for size: DesktopPetSize) -> CGFloat {
+        (176 * size.pointsPerSpritePixel).rounded(.up)
+    }
+
+    private(set) var size: DesktopPetSize = .medium
+    private var metrics: MascotTroupe.Metrics { Self.metrics(for: size) }
+    private var windowHeight: CGFloat { Self.windowHeight(for: size) }
     /// How often the Dock is re-measured while the pet shows, to catch Dock
     /// preference changes and apps launching (Beside the Dock) that post no
     /// notification we can rely on.
@@ -58,11 +68,24 @@ final class DesktopPetController: MascotStage {
 
     /// Shows the window with `placement`, or moves Clawds to it if already
     /// showing. `.off` uninstalls.
-    func install(placement: DesktopPetPlacement) {
-        guard placement != .off else { uninstall(); return }
+    /// A new `size` rebuilds the window, which removes every mascot; the
+    /// caller re-adds them (`MascotRegistry.syncStage`) when `install` returns true.
+    @discardableResult
+    func install(placement: DesktopPetPlacement, size: DesktopPetSize) -> Bool {
+        guard placement != .off else { uninstall(); return false }
+        var rebuilt = false
+        if panel != nil, size != self.size {
+            uninstall()
+            rebuilt = true
+        }
+        self.size = size
         self.placement = placement
-        if panel == nil { buildWindow() }
+        if panel == nil {
+            buildWindow()
+            rebuilt = true
+        }
         relayout(force: true)
+        return rebuilt
     }
 
     /// Removes the window and every mascot, and stops all timers and observers.
@@ -105,7 +128,7 @@ final class DesktopPetController: MascotStage {
 
     private func buildWindow() {
         let panel = PetPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: Self.windowHeight),
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: windowHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -128,7 +151,7 @@ final class DesktopPetController: MascotStage {
         view.onMouseDown = { [weak self] point in self?.handleClick(at: point) }
         panel.contentView = view
 
-        let troupe = MascotTroupe(view: view, metrics: Self.metrics, lanes: [])
+        let troupe = MascotTroupe(view: view, metrics: metrics, lanes: [])
         troupe.onTick = { [weak self] in self?.tick() }
         self.troupe = troupe
         self.panel = panel
@@ -161,7 +184,7 @@ final class DesktopPetController: MascotStage {
         let screen = screens[index]
         let dock = DockGeometry.detect(frame: screen.frame, visibleFrame: screen.visibleFrame, prefs: DockPrefs.read())
         guard let next = PetLayout.compute(placement: placement, screen: screen.frame, dock: dock,
-                                           height: Self.windowHeight, footprint: Self.metrics.footprint.width)
+                                           height: windowHeight, footprint: metrics.footprint.width)
         else { return }
         guard force || next != layout else { return }
         layout = next

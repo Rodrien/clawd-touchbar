@@ -416,6 +416,40 @@ final class MascotStageGroupTests: XCTestCase {
 
 final class DesktopPetPreferenceTests: XCTestCase {
 
+    func testSize_defaultsToMedium_andRoundTrips() {
+        let key = "desktopPetSize"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertEqual(Preferences.desktopPetSize, .medium)
+        Preferences.desktopPetSize = .extraSmall
+        XCTAssertEqual(Preferences.desktopPetSize, .extraSmall)
+        UserDefaults.standard.set("nonsense", forKey: key)
+        XCTAssertEqual(Preferences.desktopPetSize, .medium)
+    }
+
+    func testSizes_runFromTouchBarScaleUp_inOrder() {
+        let scales = DesktopPetSize.allCases.map(\.pointsPerSpritePixel)
+        XCTAssertEqual(scales.first, 0.25, "smallest matches the Touch Bar")
+        XCTAssertEqual(scales, scales.sorted(), "menu lists sizes small to large")
+        XCTAssertEqual(DesktopPetSize.medium.pointsPerSpritePixel, 0.5)
+        XCTAssertEqual(DesktopPetSize.medium.approximateHeight, 30)
+    }
+
+    func testMetrics_scaleWithSize() {
+        let small = DesktopPetController.metrics(for: .extraSmall)
+        let large = DesktopPetController.metrics(for: .extraLarge)
+        XCTAssertEqual(small.pointsPerSpritePixel, 0.25)
+        XCTAssertEqual(large.footprint.width, small.footprint.width * 4, accuracy: 0.001)
+        XCTAssertEqual(large.speeds.upperBound, small.speeds.upperBound * 4, accuracy: 0.001)
+        XCTAssertEqual(DesktopPetController.windowHeight(for: .medium), 88)
+        // The tallest sprite (170 GIF pixels) fits at every size.
+        for size in DesktopPetSize.allCases {
+            XCTAssertGreaterThanOrEqual(DesktopPetController.windowHeight(for: size), 170 * size.pointsPerSpritePixel)
+        }
+    }
+
     func testDefaultsToOff_andRoundTrips() {
         let key = "desktopPet"
         let saved = UserDefaults.standard.object(forKey: key)
