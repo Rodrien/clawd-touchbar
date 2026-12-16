@@ -25,6 +25,10 @@ final class HookListener {
     private var serverSocket: Int32 = -1
     private var listenThread: Thread?
 
+    /// Only touched from the listener thread (the accept loop handles one
+    /// client at a time), so it needs no lock.
+    private let deduplicator = HookDeduplicator()
+
     /// Handler called on the main queue for each parsed event, with the
     /// session/agent it belongs to.
     var onEvent: ((HookEvent, HookContext) -> Void)?
@@ -129,6 +133,12 @@ final class HookListener {
         do {
             let event = try HookEvent.parse(json: body)
             let context = try HookContext.parse(json: body)
+            if deduplicator.isDuplicate(body: body) {
+                FileHandle.standardOutput.write(Data(
+                    "clawd-touchbar: dropped duplicate \(event.name) (hooks installed twice? use the plugin or settings.json, not both)\n".utf8
+                ))
+                return
+            }
             DispatchQueue.main.async { [weak self] in
                 self?.onEvent?(event, context)
                 NotificationCenter.default.post(
@@ -159,5 +169,52 @@ final class HookListener {
     private func fail(_ message: String) {
         FileHandle.standardError.write(Data("clawd-touchbar: \(message)\n".utf8))
         DispatchQueue.main.async { NSApp?.terminate(nil) }
+    }
+}
+
+/// Drops a hook event that arrives a second time within a short window.
+///
+/// Claude Code runs a plugin's hooks separately from identical hooks in
+/// settings.json (it only merges duplicates across settings files). A user with
+/// both the Clawd plugin and the settings.json snippet therefore POSTs every
+/// event twice, a few milliseconds apart, with the same JSON body. Most events
+/// are idempotent in StateMachine, but a repeated Stop is not: the first one
+/// turns a still-pending tool into `.error` and clears it, and the copy then
+/// overwrites that with `.awaiting`. Repeats also re-run the sprite cross-fade
+/// and advance the per-state sprite rotation twice.
+///
+/// Two events count as the same when their JSON bodies are equal after
+/// re-serialising with sorted keys, so key order and whitespace don't matter.
+/// Real repeats always differ somewhere (tool_use_id, prompt, agent_id,
+/// stop_hook_active, ...), and copies from parallel hooks arrive together, so a
+/// two-second window is wide enough for the copies and too narrow to swallow a
+/// genuine new event.
+final class HookDeduplicator {
+    let window: TimeInterval
+    private let now: () -> Date
+    private var seen: [Data: Date] = [:]
+
+    init(window: TimeInterval = 2.0, now: @escaping () -> Date = Date.init) {
+        self.window = window
+        self.now = now
+    }
+
+    /// Records `body` and returns true if the same event was already seen
+    /// within the window. The window counts from the first copy.
+    func isDuplicate(body: Data) -> Bool {
+        let t = now()
+        seen = seen.filter { t.timeIntervalSince($0.value) < window }
+        let key = Self.canonical(body)
+        if seen[key] != nil { return true }
+        seen[key] = t
+        return false
+    }
+
+    /// Sorted-keys re-serialisation of a JSON body; the raw bytes if it isn't JSON.
+    static func canonical(_ body: Data) -> Data {
+        guard let object = try? JSONSerialization.jsonObject(with: body),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        else { return body }
+        return data
     }
 }

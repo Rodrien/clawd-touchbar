@@ -1,0 +1,20 @@
+{
+  "name": "clawd",
+  "displayName": "Clawd",
+  "version": "1.0.0",
+  "description": "Hooks for Clawd, the animated mascot on your Touch Bar or menu bar. Sends each Claude Code hook event to the Clawd app on 127.0.0.1:53777 so it can react. Needs the Clawd app running; does nothing otherwise.",
+  "author": {
+    "name": "Rodrien",
+    "url": "https://github.com/Rodrien"
+  },
+  "homepage": "https://github.com/Rodrien/clawd-touchbar",
+  "repository": "https://github.com/Rodrien/clawd-touchbar",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "touch-bar",
+    "menu-bar",
+    "mascot",
+    "hooks",
+    "macos"
+  ]
+}
