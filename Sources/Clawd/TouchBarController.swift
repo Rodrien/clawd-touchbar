@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 
 final class TouchBarController: MascotStage {
     static let shared = TouchBarController()
@@ -10,7 +9,6 @@ final class TouchBarController: MascotStage {
     private var trayItem: NSCustomTouchBarItem?
     private var modalTouchBar: NSTouchBar?
     private var heartbeatTimer: Timer?
-    private var walkTimer: Timer?
 
     // v2 layout: Clawd takes only the left region of the app area, Control Strip
     // stays visible on the right (with our tray item visible inside it). Total Touch
@@ -19,48 +17,29 @@ final class TouchBarController: MascotStage {
     // 600pt keeps Clawd well clear of the Control Strip boundary at all times.
     private let stageWidth: CGFloat = 600
     private let stageHeight: CGFloat = 60     // modal allows past 30pt cap (verified up to 80pt)
-    /// Nominal footprint of one mascot: walking bounds and spacing. The sprite
-    /// itself is drawn at its own size (see `pointsPerSpritePixel`), centred on
-    /// this box and standing on the ground.
-    private let clawdWidth: CGFloat = 60
-    private let clawdHeight: CGFloat = 48
-    /// Every sprite is drawn at this many points per GIF pixel. All upstream
-    /// sprites draw Clawd at the same pixel size, so one fixed scale keeps him
-    /// the same size in every state. (Fitting each GIF to a box instead made
-    /// Clawd up to 1.7x bigger in prop-free sprites than in ones with bubbles or
-    /// confetti above his head.)
+    /// Sprites, walking and hit-testing; shared with the desktop pet.
     ///
-    /// 0.25 makes Clawd ~15pt tall. Only the bottom 30pt of the stage is visible
-    /// on the Touch Bar, and at this scale the props above his head (thought
-    /// bubble, asking lightbulb, waking "!", confetti) still fit; at 0.28+ they
-    /// start getting cut off. Chosen from Touch Bar captures of every state.
-    private let pointsPerSpritePixel: CGFloat = 0.25
-    /// Subagent mascots render at this fraction of a session mascot's size.
-    private let subagentScale: CGFloat = 0.75
+    /// Footprint 60x48: walking bounds and spacing; the sprite is drawn at its
+    /// own size, centred on it. 0.25 points per GIF pixel makes Clawd ~15pt
+    /// tall. Only the bottom 30pt of the stage is visible on the Touch Bar, and
+    /// at this scale the props above his head (thought bubble, asking
+    /// lightbulb, waking "!", confetti) still fit; at 0.28+ they start getting
+    /// cut off. Chosen from Touch Bar captures of every state. (Fitting each GIF
+    /// to a box instead made Clawd up to 1.7x bigger in prop-free sprites than
+    /// in ones with bubbles or confetti above his head.)
+    static let metrics = MascotTroupe.Metrics(
+        pointsPerSpritePixel: 0.25,
+        footprint: NSSize(width: 60, height: 48),
+        subagentScale: 0.75,
+        speeds: 0.35...0.65,
+        tickInterval: 0.03
+    )
 
-    /// CIHueAdjust angles (radians) per colour slot. Slot 0 keeps Clawd's own
-    /// orange; the rest are spread so neighbouring slots read as distinct.
-    static let hueAngles: [CGFloat] = [0, 2.4, -2.0, 1.2, -0.9, 3.1, 0.6, -1.4]
-
-    /// One walking Clawd on the stage.
-    private final class Mascot {
-        let imageView = NSImageView()
-        lazy var animator = SpriteAnimator(imageView: imageView)
-        let size: NSSize
-        var x: CGFloat
-        var direction: CGFloat
-        let speed: CGFloat
-
-        init(size: NSSize, x: CGFloat, direction: CGFloat, speed: CGFloat) {
-            self.size = size
-            self.x = x
-            self.direction = direction
-            self.speed = speed
-        }
-    }
+    /// Colour slot tints; see `MascotTroupe.hueAngles`.
+    static let hueAngles = MascotTroupe.hueAngles
 
     private var container: NSView?
-    private var mascots: [String: Mascot] = [:]
+    private var troupe: MascotTroupe?
 
     /// Called on a tap anywhere on the stage, with the id of the mascot under
     /// the finger, or nil if the tap missed them all.
@@ -92,7 +71,7 @@ final class TouchBarController: MascotStage {
         installControlStripTray()
         presentModalStage()
         startHeartbeat()
-        startWalking()
+        troupe?.start()
     }
 
     /// Tears the stage down completely (menu-bar-only mode). The registry keeps
@@ -101,8 +80,8 @@ final class TouchBarController: MascotStage {
     func uninstall() {
         guard isInstalled else { return }
         cleanup()
-        for mascot in mascots.values { mascot.imageView.removeFromSuperview() }
-        mascots.removeAll()
+        troupe?.removeAll()
+        troupe = nil
         container = nil
         isPaused = false
     }
@@ -110,52 +89,22 @@ final class TouchBarController: MascotStage {
     /// Drive one mascot's visible state. `tool` is the Claude Code tool name
     /// from PreToolUse; the animator uses it to pick a tool-specific sprite.
     func set(state: ClawdState, tool: String? = nil, mascot id: String) {
-        mascots[id]?.animator.set(state: state, tool: tool)
+        troupe?.set(state: state, tool: tool, id: id)
     }
 
     /// Demo cycle: drive every mascot at once.
     func setAll(state: ClawdState) {
-        for mascot in mascots.values { mascot.animator.set(state: state, tool: nil) }
+        troupe?.setAll(state: state)
     }
 
     func addMascot(id: String, colorSlot: Int, isSubagent: Bool) {
-        guard mascots[id] == nil, let container else { return }
-        let scale = isSubagent ? subagentScale : 1
-        let size = NSSize(width: clawdWidth * scale, height: clawdHeight * scale)
-        let mascot = Mascot(
-            size: size,
-            x: CGFloat.random(in: 0...(stageWidth - size.width)),
-            direction: Bool.random() ? 1 : -1,
-            // Slightly different speeds keep several mascots from marching in lockstep.
-            speed: CGFloat.random(in: 0.35...0.65)
-        )
-        let angle = Self.hueAngles[colorSlot % Self.hueAngles.count]
-        if angle != 0, let filter = CIFilter(name: "CIHueAdjust") {
-            filter.setValue(angle, forKey: kCIInputAngleKey)
-            mascot.imageView.layerUsesCoreImageFilters = true
-            mascot.imageView.contentFilters = [filter]
-        }
-        mascot.animator.set(state: .idle, animated: false)
-        layout(mascot)
-        mascot.imageView.alphaValue = 0
-        container.addSubview(mascot.imageView)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.3
-            mascot.imageView.animator().alphaValue = 1
-        }
-        mascots[id] = mascot
-        log("mascot + \(id) (slot \(colorSlot)\(isSubagent ? ", subagent" : ""), \(mascots.count) on stage)")
+        guard let troupe, troupe.add(id: id, colorSlot: colorSlot, isSubagent: isSubagent) else { return }
+        log("mascot + \(id) (slot \(colorSlot)\(isSubagent ? ", subagent" : ""), \(troupe.mascots.count) on stage)")
     }
 
     func removeMascot(id: String) {
-        guard let mascot = mascots.removeValue(forKey: id) else { return }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.3
-            mascot.imageView.animator().alphaValue = 0
-        }, completionHandler: {
-            mascot.imageView.removeFromSuperview()
-        })
-        log("mascot - \(id) (\(mascots.count) on stage)")
+        guard let troupe, troupe.remove(id: id) else { return }
+        log("mascot - \(id) (\(troupe.mascots.count) on stage)")
     }
 
     /// Hand the Touch Bar back to the focused app (Safari tabs, QuickType, ...)
@@ -175,7 +124,7 @@ final class TouchBarController: MascotStage {
 
     func cleanup() {
         heartbeatTimer?.invalidate(); heartbeatTimer = nil
-        walkTimer?.invalidate(); walkTimer = nil
+        troupe?.stop()
         if let bar = modalTouchBar {
             NSTouchBarPrivate.dismissSystemModal(touchBar: bar)
         }
@@ -229,6 +178,7 @@ final class TouchBarController: MascotStage {
         container.layer?.backgroundColor = NSColor(srgbRed: 0.10, green: 0.10, blue: 0.18, alpha: 1.0).cgColor
 
         self.container = container
+        troupe = MascotTroupe(view: container, metrics: Self.metrics, lanes: [0...stageWidth])
 
         let target = TapTarget { [weak self] recognizer in self?.handleTap(recognizer) }
         let tap = NSClickGestureRecognizer(target: target, action: #selector(TapTarget.fire(_:)))
@@ -255,69 +205,12 @@ final class TouchBarController: MascotStage {
     // MARK: - Tap to jump
 
     private func handleTap(_ recognizer: NSGestureRecognizer) {
-        guard let container else { return }
+        guard let container, let troupe else { return }
         let x = recognizer.location(in: container).x
-        let hit = mascots
-            .filter { _, m in
-                let frame = m.imageView.frame.insetBy(dx: -tapSlop, dy: 0)
-                return frame.minX <= x && x <= frame.maxX
-            }
-            .min { abs($0.value.imageView.frame.midX - x) < abs($1.value.imageView.frame.midX - x) }
-        if let mascot = hit?.value { flash(mascot) }
-        log("tap at x=\(Int(x)) -> \(hit?.key ?? "no mascot")")
-        onTap?(hit?.key)
-    }
-
-    /// Quick dip in opacity so the tap visibly registered.
-    private func flash(_ mascot: Mascot) {
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.1
-            mascot.imageView.animator().alphaValue = 0.35
-        }, completionHandler: {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                mascot.imageView.animator().alphaValue = 1
-            }
-        })
-    }
-
-    // MARK: - Walking animation
-
-    /// Animates each mascot's horizontal position across the stage. Combined with
-    /// the GIF's own frame animation (auto-played via NSImageView.animates = true),
-    /// gives the impression of Clawd strolling left and right. Pattern adapted from
-    /// avatsaev/touchbar_nyancat's NyanCatCanvas.
-    private func startWalking() {
-        let timer = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            for mascot in self.mascots.values {
-                mascot.x += mascot.speed * mascot.direction
-                let maxX = self.stageWidth - mascot.size.width
-                if mascot.x >= maxX {
-                    mascot.x = maxX
-                    mascot.direction = -1
-                } else if mascot.x <= 0 {
-                    mascot.x = 0
-                    mascot.direction = 1
-                }
-                self.layout(mascot)
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        walkTimer = timer
-    }
-
-    /// Sprite at fixed scale, standing on the ground (y = 0), centred on the
-    /// mascot's walking box and kept on stage. The image view matches the GIF's
-    /// aspect exactly, so there is no letterbox padding to compensate for.
-    private func layout(_ mascot: Mascot) {
-        let scale = mascot.size.height / clawdHeight   // 1, or subagentScale
-        let pixels = mascot.animator.currentSpriteSize
-        let width = pixels.width * pointsPerSpritePixel * scale
-        let height = pixels.height * pointsPerSpritePixel * scale
-        let centerX = mascot.x + mascot.size.width / 2
-        let x = min(max(centerX - width / 2, 0), stageWidth - width)
-        mascot.imageView.frame = NSRect(x: x, y: 0, width: width, height: height)
+        let hit = troupe.mascot(atX: x, slop: tapSlop)
+        if let hit { troupe.flash(id: hit) }
+        log("tap at x=\(Int(x)) -> \(hit ?? "no mascot")")
+        onTap?(hit)
     }
 
     private func log(_ message: String) {
