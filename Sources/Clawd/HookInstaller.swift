@@ -45,6 +45,16 @@ enum HookInstaller {
         URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/settings.json")
     }
 
+    /// The Claude Code plugin that ships the same hooks (`plugins/clawd`).
+    /// Claude Code runs a plugin's hooks separately from identical ones in
+    /// settings.json, so having both sends every event twice.
+    static let pluginId = "clawd@clawd-touchbar"
+
+    /// Whether settings.json enables the Clawd plugin.
+    static func pluginEnabled(in settings: [String: Any]) -> Bool {
+        (settings["enabledPlugins"] as? [String: Any])?[pluginId] as? Bool == true
+    }
+
     // MARK: - Pure transforms
 
     static func status(of settings: [String: Any]) -> Status {

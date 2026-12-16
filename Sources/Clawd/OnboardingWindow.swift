@@ -200,7 +200,7 @@ final class OnboardingWindow: NSWindowController {
 
     /// The command every handled event runs. HookInstaller compares installed
     /// hooks against it to spot outdated ones.
-    static let hookCommand = "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event"
+    static let hookCommand = "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true"
 
     /// One matcher group (match everything) running `hookCommand`.
     static var matcherEntry: [String: Any] {
@@ -253,8 +253,11 @@ final class OnboardingWindow: NSWindowController {
     private func refreshInstallState() {
         let total = OnboardingWindow.handledEvents.count
         let status: HookInstaller.Status
+        let pluginEnabled: Bool
         do {
-            status = HookInstaller.status(of: try HookInstaller.load())
+            let settings = try HookInstaller.load()
+            status = HookInstaller.status(of: settings)
+            pluginEnabled = HookInstaller.pluginEnabled(in: settings)
         } catch {
             showInstallMessage(error.localizedDescription, color: .systemRed)
             installButton.isEnabled = false
@@ -262,6 +265,16 @@ final class OnboardingWindow: NSWindowController {
             return
         }
         switch status {
+        case .notInstalled where pluginEnabled:
+            installButton.title = "Install Hooks"
+            installButton.isEnabled = true
+            removeButton.isEnabled = false
+            showInstallMessage("✓ The Clawd plugin for Claude Code is enabled and brings these hooks with it, so there's nothing to install here.", color: .systemGreen)
+        case .partial where pluginEnabled, .installed where pluginEnabled:
+            installButton.title = status == .installed ? "Hooks Installed" : "Update Hooks"
+            installButton.isEnabled = status != .installed
+            removeButton.isEnabled = true
+            showInstallMessage(OnboardingWindow.duplicateWarning, color: .systemOrange)
         case .notInstalled:
             installButton.title = "Install Hooks"
             installButton.isEnabled = true
@@ -280,10 +293,15 @@ final class OnboardingWindow: NSWindowController {
         }
     }
 
+    static let duplicateWarning = "The Clawd plugin for Claude Code is enabled and brings the same hooks, so every event reaches Clawd twice. Click Remove Hooks: the plugin is enough."
+
     static func partialStatusText(missing: [String], outdated: [String]) -> String {
         var parts: [String] = []
-        if !missing.isEmpty { parts.append("missing on \(missing.joined(separator: ", "))") }
-        if !outdated.isEmpty { parts.append("outdated on \(outdated.joined(separator: ", "))") }
+        func events(_ list: [String]) -> String {
+            list.count == handledEvents.count ? "all \(list.count) events" : list.joined(separator: ", ")
+        }
+        if !missing.isEmpty { parts.append("missing on \(events(missing))") }
+        if !outdated.isEmpty { parts.append("outdated on \(events(outdated))") }
         return "Clawd's hooks are " + parts.joined(separator: "; ") + ". Update to fix them."
     }
 
@@ -293,6 +311,14 @@ final class OnboardingWindow: NSWindowController {
     }
 
     @objc private func installTapped() {
+        if (try? HookInstaller.load()).map(HookInstaller.pluginEnabled(in:)) == true {
+            let alert = NSAlert()
+            alert.messageText = "The Clawd plugin is already enabled"
+            alert.informativeText = "The plugin \(HookInstaller.pluginId) brings the same hooks. Installing them in settings.json as well sends every event twice. Clawd skips the copies, but you only need one of the two."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Install Anyway")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
         do {
             let backup = try HookInstaller.install()
             refreshInstallState()

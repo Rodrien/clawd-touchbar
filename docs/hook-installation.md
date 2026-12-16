@@ -17,6 +17,8 @@ It opens on first launch. Reopen it any time from the menu bar: **Show Setup…*
 | Missing on some events, or outdated on some | **Update Hooks** | Adds the missing ones and replaces the outdated ones with the current command |
 | ✓ Installed on all 14 events | (disabled) | |
 | settings.json isn't valid JSON | (disabled) | Nothing. Fix the file, or use the snippet. |
+| The Clawd plugin is enabled (and no hooks here) | **Install Hooks** | Nothing needed: the plugin brings the hooks. Installing anyway asks first. |
+| The Clawd plugin is enabled *and* hooks are here | **Remove Hooks** recommended | Every event would reach Clawd twice. See [Plugin or settings.json, not both](#plugin-or-settingsjson-not-both). |
 
 **Remove Hooks** asks first, then takes out every Clawd hook and nothing else.
 
@@ -32,10 +34,25 @@ Each of these events gets one matcher group that matches everything and runs the
 
 ```json
 { "matcher": "", "hooks": [{ "type": "command",
-  "command": "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event" }] }
+  "command": "curl -s -o /dev/null --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event || true" }] }
 ```
 
-Clawd always replies with an empty body, so these hooks never approve or block anything.
+Clawd always replies with an empty body, so these hooks never approve or block anything. The flags make the hook harmless when Clawd isn't there:
+
+| Flag | Why |
+|---|---|
+| `--max-time 2` | A listener that accepts the connection but never answers would otherwise hang curl, and Claude Code waits for hooks. On `PreToolUse` that blocks the tool call. |
+| `--connect-timeout 1` | Same, for a connection that never completes. |
+| `-o /dev/null` | Whatever a `SessionStart` or `UserPromptSubmit` hook prints is added to Claude's context. Nothing from port 53777 should end up there. |
+| `\|\| true` | With Clawd not running, curl exits 7 and Claude Code reports a hook error. This turns it into a quiet no-op. |
+
+Installs from before these flags show as **outdated on all 14 events**. One click on **Update Hooks** moves them over.
+
+## Plugin or settings.json, not both
+
+Clawd also ships as a Claude Code plugin (`clawd@clawd-touchbar`) with the same hooks. Claude Code merges identical hooks across settings files, but runs a plugin's hooks separately. With both, every event is sent twice.
+
+The setup window reads `enabledPlugins` in `~/.claude/settings.json`. If the plugin is enabled, it says the settings hooks aren't needed, asks before installing them, and suggests **Remove Hooks** if they're already there. Clawd also drops an identical event that arrives within two seconds, so a double install doesn't break anything. Still, pick one.
 
 ## How it treats your file
 

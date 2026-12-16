@@ -46,6 +46,42 @@ final class HookInstallerTests: XCTestCase {
         XCTAssertFalse(missing.contains("SessionStart"))
     }
 
+    func testStatus_previousDefaultCommand_isOutdated() throws {
+        // The command shipped before the timeout / `|| true` flags. Existing
+        // installs must show as outdated so Update Hooks moves them over.
+        let previous = "curl -s -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:53777/event"
+        var settings = try HookInstaller.installing(into: [:])
+        var hooks = settings["hooks"] as! [String: Any]
+        hooks["Stop"] = [["matcher": "", "hooks": [["type": "command", "command": previous]]]]
+        settings["hooks"] = hooks
+        XCTAssertEqual(HookInstaller.status(of: settings), .partial(missing: [], outdated: ["Stop"]))
+        XCTAssertEqual(HookInstaller.status(of: try HookInstaller.installing(into: settings)), .installed)
+    }
+
+    func testHookCommand_failsFastAndQuietly() {
+        let command = OnboardingWindow.hookCommand
+        XCTAssertTrue(command.contains("--max-time"), "a stalled listener must not hold up Claude Code")
+        XCTAssertTrue(command.contains("-o /dev/null"), "listener output must not reach Claude's context")
+        XCTAssertTrue(command.hasSuffix("|| true"), "Clawd not running must not be a hook error")
+    }
+
+    func testPartialStatusText_summarisesAllEvents() {
+        let all = OnboardingWindow.handledEvents
+        XCTAssertEqual(OnboardingWindow.partialStatusText(missing: [], outdated: all),
+                       "Clawd's hooks are outdated on all \(all.count) events. Update to fix them.")
+        XCTAssertTrue(OnboardingWindow.partialStatusText(missing: ["Stop"], outdated: []).contains("missing on Stop"))
+    }
+
+    // MARK: - Plugin
+
+    func testPluginEnabled() {
+        XCTAssertFalse(HookInstaller.pluginEnabled(in: [:]))
+        XCTAssertFalse(HookInstaller.pluginEnabled(in: ["enabledPlugins": ["clawd@clawd-touchbar": false]]))
+        XCTAssertFalse(HookInstaller.pluginEnabled(in: ["enabledPlugins": ["other@market": true]]))
+        XCTAssertFalse(HookInstaller.pluginEnabled(in: ["enabledPlugins": "nope"]))
+        XCTAssertTrue(HookInstaller.pluginEnabled(in: ["enabledPlugins": ["clawd@clawd-touchbar": true]]))
+    }
+
     // MARK: - Install
 
     func testInstall_addsOneHookToEveryEvent() throws {
