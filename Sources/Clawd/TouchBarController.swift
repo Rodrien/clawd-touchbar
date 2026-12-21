@@ -108,7 +108,7 @@ final class TouchBarController: MascotStage {
     }
 
     /// Hand the Touch Bar back to the focused app (Safari tabs, QuickType, ...)
-    /// or take it over again. Also toggled by tapping the Control Strip square.
+    /// or take it over again. Also toggled by tapping the logo in the Control Strip.
     func setPaused(_ paused: Bool) {
         guard paused != isPaused, let bar = modalTouchBar else { return }
         isPaused = paused
@@ -146,8 +146,16 @@ final class TouchBarController: MascotStage {
         let item = NSCustomTouchBarItem(identifier: trayIdentifier)
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 30))
         view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.systemOrange.cgColor
         view.layer?.cornerRadius = 4
+        view.layer?.masksToBounds = true
+        if let logo = Self.trayLogo() {
+            // 60 px pixel art for a 30 pt @2x slot: draw it 1:1, unsmoothed.
+            view.layer?.contents = logo
+            view.layer?.contentsGravity = .resizeAspect
+            view.layer?.magnificationFilter = .nearest
+        } else {
+            view.layer?.backgroundColor = NSColor.systemOrange.cgColor   // unbundled run
+        }
         item.view = view
 
         let target = TapTarget { [weak self] _ in
@@ -162,6 +170,15 @@ final class TouchBarController: MascotStage {
         NSTouchBarItemPrivate.addSystemTrayItem(item)
         DFRElementSetControlStripPresenceForIdentifier(trayIdentifier.rawValue as NSString, true)
         trayItem = item
+    }
+
+    /// The Clawd logo tile (Resources/touchbar-icon.png, made by
+    /// scripts/make-logo.swift), or nil outside the app bundle.
+    private static func trayLogo() -> CGImage? {
+        guard let url = Bundle.main.url(forResource: "touchbar-icon", withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+        else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     // MARK: - Modal stage

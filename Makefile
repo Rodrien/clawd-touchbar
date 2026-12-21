@@ -29,6 +29,7 @@ bundle: build
 	@if [ -d $(SPRITES_SRC) ] && [ "$$(ls -A $(SPRITES_SRC) 2>/dev/null)" ]; then \
 		cp -R $(SPRITES_SRC) $(BUNDLE_DIR)/Contents/Resources/; \
 	fi
+	cp Resources/AppIcon.icns Resources/touchbar-icon.png $(BUNDLE_DIR)/Contents/Resources/
 	@if [ -n "$(VERSION)" ]; then \
 		$(PLISTBUDDY) -c "Set :CFBundleShortVersionString $(VERSION)" $(BUNDLE_DIR)/Contents/Info.plist; \
 	fi

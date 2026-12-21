@@ -174,7 +174,7 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 | Item | What it does |
 |---|---|
 | Live sessions | One row per session: project folder, what it's doing, and how many subagents it has running. The dot matches its Clawd's colour on the Touch Bar; sessions waiting on you are in bold. Click a row to jump to its terminal, same as tapping its Clawd. |
-| **Pause Touch Bar** (⌘P) | Hands the Touch Bar back to the focused app (Safari tabs, QuickType, ...) for a while, without quitting. Clawd keeps tracking sessions in the background. Tapping the orange square in the Control Strip toggles this too. Touch Bar mode only. |
+| **Pause Touch Bar** (⌘P) | Hands the Touch Bar back to the focused app (Safari tabs, QuickType, ...) for a while, without quitting. Clawd keeps tracking sessions in the background. Tapping the Clawd logo in the Control Strip toggles this too. Touch Bar mode only. |
 | **Settings › Show Clawd on** | **Touch Bar** or **Menu Bar Only**. Takes effect immediately and is remembered across launches. Switching back to the Touch Bar brings every live session's Clawd with it. On a Mac without a Touch Bar, menu-bar-only is the only option. |
 | **Settings › Desktop Pet** | **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
 | **Settings › Launch at Login** | Starts Clawd when you log in. macOS may ask you to approve it in System Settings › General › Login Items. |
@@ -197,7 +197,7 @@ Clawd can't read the Dock's exact width without Accessibility access, so Beside 
 
 Read these before installing. They're real and they will affect you.
 
-**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Pause Clawd from the menu bar, or tap its orange square in the Control Strip, to get the app-region items back; do the same again to bring Clawd back.
+**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Pause Clawd from the menu bar, or tap its logo in the Control Strip, to get the app-region items back; do the same again to bring Clawd back.
 
 **macOS Tahoe `ControlStrip` regression.** On some macOS versions the `ControlStrip` daemon can crash, taking Clawd's anchor with it. Clawd cannot recover from a daemon crash. Run `killall ControlStrip` in Terminal to restart it.
 
