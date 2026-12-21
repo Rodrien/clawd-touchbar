@@ -178,12 +178,19 @@ let designs: [Design] = [
     Design(name: "d-peek", title: "D · Peekaboo") { c, S in
         squircle(c, S, fill: navy, gradientTo: navyTop)
         // two smaller Clawds behind, waving over the big one's shoulders
-        // On the tile the group would sit low (it keeps the icon's proportions,
-        // but whole-pixel sprites come out smaller), so lift it to the centre.
-        let lift: CGFloat = tileMode ? 10 : 0
-        drawClawd(c, H: S, cx: S * 0.29, baseline: S * 0.60 - lift, s: S * 0.019, slot: 1, pose: .wave)
-        drawClawd(c, H: S, cx: S * 0.71, baseline: S * 0.60 - lift, s: S * 0.019, slot: 2, pose: .wave, flip: true)
-        drawClawd(c, H: S, cx: S * 0.50, baseline: S * 0.80 - lift, s: S * 0.030, slot: 0, outline: navy)
+        if tileMode {
+            // The tile gets its own, tighter layout in real pixels (crop offset
+            // 7) so it fills the 30 pt slot: the big Clawd at 3 px per sprite
+            // pixel, the pair behind at 2, raised so both eyes clear its head.
+            let o: CGFloat = 7, mid = o + 30, base = o + 51
+            drawClawd(c, H: S, cx: mid - 16, baseline: base - 19, s: 2, slot: 1, pose: .wave)
+            drawClawd(c, H: S, cx: mid + 16, baseline: base - 19, s: 2, slot: 2, pose: .wave, flip: true)
+            drawClawd(c, H: S, cx: mid, baseline: base, s: 3, slot: 0, outline: navy)
+            return
+        }
+        drawClawd(c, H: S, cx: S * 0.29, baseline: S * 0.60, s: S * 0.019, slot: 1, pose: .wave)
+        drawClawd(c, H: S, cx: S * 0.71, baseline: S * 0.60, s: S * 0.019, slot: 2, pose: .wave, flip: true)
+        drawClawd(c, H: S, cx: S * 0.50, baseline: S * 0.80, s: S * 0.030, slot: 0, outline: navy)
     },
     Design(name: "e-grid", title: "E · Four sessions") { c, S in
         squircle(c, S, fill: cream)
