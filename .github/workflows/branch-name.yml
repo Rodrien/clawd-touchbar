@@ -1,0 +1,22 @@
+name: Branch name
+
+# Pull request branches must be named <type>/<short-description>, like
+# feat/desktop-pet. The rules are in CONTRIBUTING.md.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check branch name
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: scripts/check-branch-name.sh "$BRANCH"

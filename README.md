@@ -232,6 +232,10 @@ Claude Code is the first tool in a while that genuinely needs an ambient state d
 
 So here's a pet.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test Clawd, name branches and open a pull request.
+
 ## Credits
 
 - **[@rullerzhou-afk](https://github.com/rullerzhou-afk)** for [clawd-on-desk](https://github.com/rullerzhou-afk/clawd-on-desk), the sprite source. See [`NOTICE.md`](NOTICE.md) for per-sprite attribution.
