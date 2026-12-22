@@ -18,6 +18,12 @@ import AppKit
 /// over one. That needs no permission and no event monitor, and unlike relying
 /// on the window server's per-pixel transparency test it doesn't depend on how
 /// AppKit composites layer-backed views or on which GIF frame is showing.
+///
+/// Throwing: dragging a Clawd picks it up (a click without moving still jumps
+/// to its session). While one is held or flying, the window grows to the top
+/// of the screen so it can be carried and thrown anywhere, and shrinks back
+/// once everyone has landed. Mouse handling stays the same: only a Clawd
+/// takes clicks.
 final class DesktopPetController: MascotStage {
     static let shared = DesktopPetController()
 
@@ -64,6 +70,24 @@ final class DesktopPetController: MascotStage {
     private var layout: PetLayout?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var lastGeometryCheck: TimeInterval = 0
+    /// Window height while a Clawd is in the air: up to the menu bar.
+    private var tallHeight: CGFloat = 0
+    /// The window is tall (a Clawd is held or flying).
+    private var isTall = false
+    private var press: Press?
+
+    /// A mouse press on a Clawd, which becomes a drag once it moves.
+    private struct Press {
+        let id: String
+        let start: NSPoint
+        /// From the pointer to the box's bottom-left corner.
+        let grab: CGVector
+        var dragging = false
+        var samples: [(time: TimeInterval, point: NSPoint)] = []
+    }
+
+    /// Pointer travel that turns a click into a drag.
+    static let dragThreshold: CGFloat = 4
 
     var isInstalled: Bool { panel != nil }
 
@@ -98,6 +122,8 @@ final class DesktopPetController: MascotStage {
         panel.orderOut(nil)
         self.panel = nil
         layout = nil
+        press = nil
+        isTall = false
         placement = .off
         for (center, token) in observers { center.removeObserver(token) }
         observers.removeAll()
@@ -149,7 +175,9 @@ final class DesktopPetController: MascotStage {
         let view = PetStageView(frame: panel.contentLayoutRect)
         view.wantsLayer = true
         view.autoresizingMask = [.width, .height]
-        view.onMouseDown = { [weak self] point in self?.handleClick(at: point) }
+        view.onMouseDown = { [weak self] point in self?.mouseDown(at: point) }
+        view.onMouseDragged = { [weak self] point in self?.mouseDragged(to: point) }
+        view.onMouseUp = { [weak self] point in self?.mouseUp(at: point) }
         panel.contentView = view
 
         let troupe = MascotTroupe(view: view, metrics: metrics, lanes: [])
@@ -187,9 +215,10 @@ final class DesktopPetController: MascotStage {
         guard let next = PetLayout.compute(placement: placement, screen: screen.frame, dock: dock,
                                            height: windowHeight, footprint: metrics.footprint.width)
         else { return }
+        tallHeight = max(next.windowFrame.height, screen.visibleFrame.maxY - next.windowFrame.minY)
         guard force || next != layout else { return }
         layout = next
-        panel.setFrame(next.windowFrame, display: false)
+        panel.setFrame(windowFrame(for: next), display: false)
         troupe.lanes = next.lanes
         log("desktop pet: \(placement.rawValue) on screen \(index), dock \(dock.edge) "
             + "thickness \(Int(dock.thickness))\(dock.autohide ? " autohide" : "")"
@@ -197,8 +226,24 @@ final class DesktopPetController: MascotStage {
             + ", lanes \(next.lanes.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" })")
     }
 
+    /// The layout's strip, or as tall as the screen while a Clawd is in the air.
+    private func windowFrame(for layout: PetLayout) -> CGRect {
+        var frame = layout.windowFrame
+        if isTall { frame.size.height = tallHeight }
+        return frame
+    }
+
+    private func setTall(_ tall: Bool) {
+        guard tall != isTall, let panel, let layout else { return }
+        isTall = tall
+        panel.setFrame(windowFrame(for: layout), display: false)
+    }
+
     private func tick() {
         guard let panel, let troupe else { return }
+        if isTall, press?.dragging != true, !troupe.hasAirborne { setTall(false) }
+        // Mid-drag the window keeps the mouse whatever is under it.
+        guard press == nil else { return }
         // Take the mouse only while it is over a Clawd.
         let mouse = NSEvent.mouseLocation
         let frame = panel.frame
@@ -212,17 +257,50 @@ final class DesktopPetController: MascotStage {
         }
     }
 
-    private func handleClick(at point: NSPoint) {
+    // MARK: - Clicks and throws
+
+    private func mouseDown(at point: NSPoint) {
         guard let troupe else { return }
-        guard let hit = troupe.mascot(at: point) else {
+        guard let hit = troupe.mascot(at: point), let box = troupe.hitBoxes()[hit] else {
             // The Clawd walked off between the last tick and the click: let
             // the next click through right away.
             panel?.ignoresMouseEvents = true
             return
         }
-        troupe.flash(id: hit)
-        log("desktop click -> \(hit)")
-        onTap?(hit)
+        press = Press(id: hit, start: point,
+                      grab: CGVector(dx: box.minX - point.x, dy: box.minY - point.y),
+                      samples: [(ProcessInfo.processInfo.systemUptime, point)])
+    }
+
+    private func mouseDragged(to point: NSPoint) {
+        guard var press, let troupe else { return }
+        if !press.dragging {
+            guard hypot(point.x - press.start.x, point.y - press.start.y) >= Self.dragThreshold,
+                  troupe.beginHold(id: press.id) else { return }
+            press.dragging = true
+            setTall(true)
+            log("desktop pick up -> \(press.id)")
+        }
+        press.samples.append((ProcessInfo.processInfo.systemUptime, point))
+        press.samples.removeFirst(max(0, press.samples.count - 12))
+        troupe.moveHeld(id: press.id, to: NSPoint(x: point.x + press.grab.dx, y: point.y + press.grab.dy))
+        self.press = press
+    }
+
+    private func mouseUp(at point: NSPoint) {
+        guard let press, let troupe else { return }
+        self.press = nil
+        guard press.dragging else {
+            troupe.flash(id: press.id)
+            log("desktop click -> \(press.id)")
+            onTap?(press.id)
+            return
+        }
+        var samples = press.samples
+        samples.append((ProcessInfo.processInfo.systemUptime, point))
+        let velocity = MascotPlay.throwVelocity(samples: samples)
+        troupe.release(id: press.id, velocity: velocity)
+        log("desktop throw -> \(press.id) at \(Int(velocity.dx)),\(Int(velocity.dy)) pt/s")
     }
 
     private func log(_ message: String) {
@@ -240,6 +318,8 @@ private final class PetPanel: NSPanel {
 /// Content view of the pet window. Reports clicks in its own coordinates.
 private final class PetStageView: NSView {
     var onMouseDown: ((NSPoint) -> Void)?
+    var onMouseDragged: ((NSPoint) -> Void)?
+    var onMouseUp: ((NSPoint) -> Void)?
 
     /// The panel is never key, so without this the first click would only
     /// "activate" it.
@@ -247,5 +327,13 @@ private final class PetStageView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         onMouseDown?(convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        onMouseDragged?(convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onMouseUp?(convert(event.locationInWindow, from: nil))
     }
 }

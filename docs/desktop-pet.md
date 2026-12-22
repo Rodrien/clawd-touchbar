@@ -47,6 +47,8 @@ When no session is live, a single sleeping Clawd stays on the desktop, as on the
 
 Click a Clawd to jump to its session's terminal. It's the same as tapping it on the Touch Bar, so it lands in the same place (see [Tap to jump](tap-to-jump.md)). A subagent Clawd jumps to its parent session.
 
+Drag a Clawd instead and you pick it up; let go to throw it. A click only counts as a drag once the pointer moves 4 points, so ordinary clicks still jump. See [Playful Clawds](playful-clawds.md#throwing-desktop-clawds).
+
 Clicks anywhere else go through to whatever is underneath, so the pet never gets in the way of the windows behind it. How that works: the pet's window ignores the mouse by default. About 30 times a second while Clawds walk (4 times a second while they all sleep), Clawd checks whether the cursor is over one of them, and only then lets the window take the click. The clickable area is the Clawd's body (about 36 × 32 points at Medium, scaling with the size) from the ground up, not the props around him such as thought bubbles. Clicking a Clawd doesn't take focus away from the app you're in.
 
 Clicking an empty part of the desktop never jumps anywhere, unlike tapping empty Touch Bar space.

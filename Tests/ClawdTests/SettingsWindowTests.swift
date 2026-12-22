@@ -18,6 +18,7 @@ final class SettingsWindowTests: XCTestCase {
         var pet: DesktopPetPlacement = .off
         var size: DesktopPetSize = .medium
         var seasonal = true
+        var playful = true
         var demo = false
         var login: LoginItem.State = .off
         var manualSetupShown = 0
@@ -35,6 +36,8 @@ final class SettingsWindowTests: XCTestCase {
                 setDesktopPetSize: { self.size = $0 },
                 seasonalClawds: { self.seasonal },
                 setSeasonalClawds: { self.seasonal = $0 },
+                playfulClawds: { self.playful },
+                setPlayfulClawds: { self.playful = $0 },
                 isDemoRunning: { self.demo },
                 setDemoRunning: { self.demo = $0 },
                 showManualSetup: { self.manualSetupShown += 1 },
@@ -166,6 +169,16 @@ final class SettingsWindowTests: XCTestCase {
         pane.seasonalCheckbox.performClick(nil)
         XCTAssertFalse(fake.seasonal)
         XCTAssertTrue(pane.seasonalCaption.stringValue.hasPrefix("Check"))
+    }
+
+    func testAppearance_turnsPlayfulClawdsOff() {
+        let fake = Fake()
+        let pane = loaded(AppearancePane(settings: fake.settings))
+        XCTAssertEqual(pane.playfulCheckbox.state, .on)
+        XCTAssertTrue(pane.playfulCaption.stringValue.contains("high-five"))
+        pane.playfulCheckbox.performClick(nil)
+        XCTAssertFalse(fake.playful)
+        XCTAssertEqual(pane.playfulCaption.stringValue, AppearancePane.playfulCaption(enabled: false))
     }
 
     func testAppearance_captionCoversEveryCase() {
