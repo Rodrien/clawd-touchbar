@@ -206,8 +206,8 @@ final class MascotTroupe {
     private var timer: Timer?
     private var running = false
     private var outfitObserver: NSObjectProtocol?
-    /// What Clawds wear; asked on every sprite change.
-    private let outfit: () -> Outfit?
+    /// What the Clawd with this id wears; asked on every sprite change.
+    private let outfit: (String) -> Outfit?
     /// Where the sprites come from (tests point it at the repo).
     private let spriteBundle: Bundle
     /// Whether Clawds high-five when they meet; asked every tick.
@@ -224,7 +224,7 @@ final class MascotTroupe {
     /// `outfit`, `spriteBundle`, `playful` and `clock` are for tests; the app
     /// uses the defaults.
     init(view: NSView, metrics: Metrics, lanes: [ClosedRange<CGFloat>],
-         outfit: @escaping () -> Outfit? = { Outfit.current() }, spriteBundle: Bundle = .main,
+         outfit: @escaping (String) -> Outfit? = { Outfit.current(for: $0) }, spriteBundle: Bundle = .main,
          playful: @escaping () -> Bool = { Preferences.playfulClawds },
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.view = view
@@ -259,7 +259,7 @@ final class MascotTroupe {
             direction: Bool.random() ? 1 : -1,
             speed: CGFloat.random(in: metrics.speeds),
             lane: lane,
-            outfit: outfit,
+            outfit: { [outfit] in outfit(id) },
             spriteBundle: spriteBundle
         )
         let angle = Self.hueAngles[colorSlot % Self.hueAngles.count]

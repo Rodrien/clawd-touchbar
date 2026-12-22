@@ -18,6 +18,7 @@ final class SettingsWindowTests: XCTestCase {
         var pet: DesktopPetPlacement = .off
         var size: DesktopPetSize = .medium
         var seasonal = true
+        var mixed = false
         var playful = true
         var demo = false
         var login: LoginItem.State = .off
@@ -36,6 +37,8 @@ final class SettingsWindowTests: XCTestCase {
                 setDesktopPetSize: { self.size = $0 },
                 seasonalClawds: { self.seasonal },
                 setSeasonalClawds: { self.seasonal = $0 },
+                mixedOutfits: { self.mixed },
+                setMixedOutfits: { self.mixed = $0 },
                 playfulClawds: { self.playful },
                 setPlayfulClawds: { self.playful = $0 },
                 isDemoRunning: { self.demo },
@@ -171,6 +174,22 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(pane.seasonalCaption.stringValue.hasPrefix("Check"))
     }
 
+    func testAppearance_mixesOutfitsOnlyWhileDressingUp() {
+        let fake = Fake()
+        let pane = loaded(AppearancePane(settings: fake.settings))
+        XCTAssertEqual(pane.mixedCheckbox.state, .off)
+        XCTAssertTrue(pane.mixedCheckbox.isEnabled)
+        pane.mixedCheckbox.performClick(nil)
+        XCTAssertTrue(fake.mixed)
+        XCTAssertTrue(pane.seasonalCaption.stringValue.contains("random"))
+
+        pane.seasonalCheckbox.performClick(nil)
+        XCTAssertFalse(pane.mixedCheckbox.isEnabled)
+        XCTAssertEqual(pane.mixedCheckbox.state, .on, "remembered for next time")
+        XCTAssertTrue(fake.mixed)
+        XCTAssertTrue(pane.seasonalCaption.stringValue.hasPrefix("Clawds won't dress up"))
+    }
+
     func testAppearance_turnsPlayfulClawdsOff() {
         let fake = Fake()
         let pane = loaded(AppearancePane(settings: fake.settings))
@@ -181,9 +200,22 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(pane.playfulCaption.stringValue, AppearancePane.playfulCaption(enabled: false))
     }
 
-    func testAppearance_captionCoversEveryCase() {
-        XCTAssertTrue(AppearancePane.seasonalCaption(enabled: true, inSeason: false).contains("December 1"))
-        XCTAssertTrue(AppearancePane.seasonalCaption(enabled: false, inSeason: false).contains("won't"))
+    func testAppearance_captionSaysWhatsOnOrWhatsNext() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func caption(_ month: Int, _ day: Int, _ enabled: Bool) -> String {
+            let date = utc.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+            return AppearancePane.seasonalCaption(enabled: enabled, on: date, calendar: utc)
+        }
+        XCTAssertEqual(caption(12, 22, true),
+                       "Clawds are wearing Santa hats for the holidays until January 6. Uncheck to take them off.")
+        XCTAssertEqual(caption(10, 31, false), "Check to give every Clawd a witch hat for Halloween until October 31.")
+        XCTAssertEqual(caption(2, 12, true),
+                       "Clawds are wearing hearts for Valentine's Day until February 14. Uncheck to take them off.")
+        XCTAssertEqual(caption(3, 1, true), "Next up: green top hats for St. Patrick's Day, March 15 to March 17.")
+        XCTAssertEqual(caption(4, 1, false),
+                       "Clawds won't dress up. Check to get party hats for Clawd's birthday, May 30 to May 31.")
+        XCTAssertEqual(caption(11, 1, true), "Next up: Santa hats for the holidays, December 1 to January 6.")
     }
 
     // MARK: - Hooks

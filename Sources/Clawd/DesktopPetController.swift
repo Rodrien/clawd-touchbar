@@ -46,8 +46,9 @@ final class DesktopPetController: MascotStage {
         )
     }
 
-    /// Fits the tallest sprite (170 GIF pixels, props included, 187 with a
-    /// Santa hat at the top of a jump), with a margin.
+    /// Fits the tallest sprite (170 GIF pixels, props included, 187 in a hat
+    /// at the top of a jump; no `Hat` is taller than the Santa hat), with a
+    /// margin.
     static func windowHeight(for size: DesktopPetSize) -> CGFloat {
         (192 * size.pointsPerSpritePixel).rounded(.up)
     }
