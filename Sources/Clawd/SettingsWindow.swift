@@ -327,13 +327,17 @@ final class AppearancePane: SettingsPane {
     /// Today, for the caption; tests pin it.
     var today: () -> Date = { Date() }
 
-    static func seasonalCaption(enabled: Bool, inSeason: Bool) -> String {
-        switch (enabled, inSeason) {
-        case (true, true): return "Clawds are wearing Santa hats until January 6. Uncheck to take them off."
-        case (false, true): return "Check to give every Clawd a Santa hat until January 6."
-        case (true, false): return "Clawds wear Santa hats from December 1 to January 6."
-        case (false, false): return "Clawds won't dress up for the season."
+    /// What Clawds wear on `date`, or what's next and when.
+    static func seasonalCaption(enabled: Bool, on date: Date, calendar: Calendar = Outfit.calendar) -> String {
+        if let outfit = Outfit.inSeason(on: date, calendar: calendar) {
+            let until = "for \(outfit.occasion) until \(outfit.season.last.name)"
+            return enabled
+                ? "Clawds are wearing \(outfit.plural) \(until). Uncheck to take them off."
+                : "Check to give every Clawd \(outfit.singular) \(until)."
         }
+        guard let next = Outfit.next(after: date, calendar: calendar) else { return "" }
+        let when = "\(next.plural) for \(next.occasion), \(next.season.first.name) to \(next.season.last.name)"
+        return enabled ? "Next up: \(when)." : "Clawds won't dress up. Check to get \(when)."
     }
 
     override func build() -> NSView {
@@ -364,8 +368,7 @@ final class AppearancePane: SettingsPane {
     override func refresh() {
         let enabled = settings.seasonalClawds()
         seasonalCheckbox.state = enabled ? .on : .off
-        seasonalCaption.stringValue = Self.seasonalCaption(
-            enabled: enabled, inSeason: Outfit.inSeason(on: today()) != nil)
+        seasonalCaption.stringValue = Self.seasonalCaption(enabled: enabled, on: today())
         let playful = settings.playfulClawds()
         playfulCheckbox.state = playful ? .on : .off
         playfulCaption.stringValue = Self.playfulCaption(enabled: playful)

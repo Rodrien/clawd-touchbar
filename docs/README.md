@@ -13,7 +13,7 @@ This folder is an [Obsidian](https://obsidian.md) vault. In Obsidian, choose **O
 
 - [Tap to jump](tap-to-jump.md): tapping a Clawd, or its row in the menu, takes you to that session's terminal. In Orca it opens the session's own pane; in Terminal and iTerm2, its tab.
 - [Desktop pet](desktop-pet.md): Clawds walking along or beside the Dock, on any Mac, at the size you choose.
-- [Seasonal Clawds](seasonal-clawds.md): Santa hats from December 1 to January 6, how the hat finds Clawd's head in every frame, and the setting that turns it off.
+- [Seasonal Clawds](seasonal-clawds.md): what Clawd wears for five occasions a year and when, how a hat finds his head in every frame, and the setting that turns it off.
 - [Playful Clawds](playful-clawds.md): high-fives when two Clawds meet, throwing desktop Clawds around, and the squeeze while a conversation is compacted.
 
 ## Setting up

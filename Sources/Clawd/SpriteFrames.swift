@@ -15,7 +15,8 @@ final class SpriteFrames {
     let frames: [IOSurface]
     /// Seconds each frame shows, already clamped (see `GIFTiming.delay`).
     let delays: [Double]
-    /// Canvas size in pixels: the GIF's, plus any room an outfit needs above it.
+    /// Canvas size in pixels: the GIF's, plus any room an outfit needs above it
+    /// and, equally, on both sides.
     let pixelSize: NSSize
     /// The outfit alone, one image per frame on the same canvas, for a layer
     /// over the sprite that the session's tint doesn't reach (a Santa hat
@@ -57,49 +58,43 @@ final class SpriteFrames {
         }
         guard let first = images.first else { return nil }
 
-        // Where the hat goes in each frame, and the room it needs above the GIF.
-        var placements: [SantaHat.Placement]?
-        var headroom = 0
-        if outfit == .santaHat {
-            placements = SantaHat.fillGaps(images.map(headPlacement))
-            if let tops = placements?.map(\.top), let highest = tops.min() {
-                headroom = max(0, SantaHat.heightAboveHead - highest)
+        // Where the hat goes in each frame, and the room it needs around the GIF.
+        let hat = outfit?.hat
+        var placements: [ClawdHead.Placement]?
+        var margins = (top: 0, side: 0)
+        if let hat {
+            // Headgear the sprite already has comes off under any hat.
+            if let headgear = Headgear.bySprite[url.deletingPathExtension().lastPathComponent] {
+                images = bareheaded(images, headgear)
             }
+            placements = ClawdHead.fillGaps(images.map(headPlacement))
+            if let placements { margins = hat.margins(placements: placements, width: first.width) }
         }
-        let width = first.width
-        let height = first.height + headroom
-
-        // Headgear the sprite already has comes off under the Santa hat.
-        let sprite = url.deletingPathExtension().lastPathComponent
-        let headgear = placements == nil ? nil : SantaHat.headgear[sprite]
+        let width = first.width + 2 * margins.side
+        let height = first.height + margins.top
 
         var frames: [IOSurface] = []
         frames.reserveCapacity(images.count)
-        for (index, image) in images.enumerated() {
+        for image in images {
             guard let surface = surface(width: width, height: height, draw: { context in
-                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-                if let headgear, let placement = placements?[index], let data = context.data {
-                    SantaHat.eraseHeadgear(
-                        headgear, in: data.assumingMemoryBound(to: UInt8.self), width: width, height: height,
-                        bytesPerRow: context.bytesPerRow, bgra: true,
-                        placement: SantaHat.Placement(centerX: placement.centerX, top: placement.top + headroom))
-                }
+                context.draw(image, in: CGRect(x: margins.side, y: 0, width: image.width, height: image.height))
             }) else { return nil }
             frames.append(surface)
         }
 
         var overlays: [IOSurface]?
-        if let placements {
-            var drawn: [SantaHat.Placement: IOSurface] = [:]
+        if let hat, let placements {
+            var drawn: [ClawdHead.Placement: IOSurface] = [:]
             overlays = []
             for placement in placements {
-                let shifted = SantaHat.Placement(centerX: placement.centerX, top: placement.top + headroom)
-                if drawn[shifted] == nil {
-                    drawn[shifted] = surface(width: width, height: height) { context in
-                        SantaHat.draw(in: context, placement: shifted, canvasHeight: height)
+                if drawn[placement] == nil {
+                    drawn[placement] = surface(width: width, height: height) { context in
+                        let shifted = ClawdHead.Placement(centerX: placement.centerX + margins.side,
+                                                          top: placement.top + margins.top)
+                        hat.draw(in: context, placement: shifted, canvasHeight: height)
                     }
                 }
-                guard let overlay = drawn[shifted] else { return nil }
+                guard let overlay = drawn[placement] else { return nil }
                 overlays?.append(overlay)
             }
         }
@@ -107,24 +102,41 @@ final class SpriteFrames {
                             pixelSize: NSSize(width: width, height: height), overlays: overlays)
     }
 
-    /// Where Clawd's head is in a frame, if it shows.
-    private static func headPlacement(_ image: CGImage) -> SantaHat.Placement? {
-        let width = image.width, height = image.height
-        var buffer = [UInt8](repeating: 0, count: width * height * 4)
-        return buffer.withUnsafeMutableBytes { raw -> SantaHat.Placement? in
-            guard let base = raw.baseAddress,
-                  let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(
-                    data: base, width: width, height: height, bitsPerComponent: 8,
-                    bytesPerRow: width * 4, space: space,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { return nil }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            let pixels = SantaHat.pixels(of: base.assumingMemoryBound(to: UInt8.self),
-                                         width: width, height: height,
-                                         bytesPerRow: width * 4, bgra: false)
-            return SantaHat.placement(pixels: pixels, width: width, height: height)
+    /// `images` with `headgear` taken off Clawd's head. The head is found
+    /// again afterwards: headgear hides part of it.
+    private static func bareheaded(_ images: [CGImage], _ headgear: Headgear) -> [CGImage] {
+        guard let placements = ClawdHead.fillGaps(images.map(headPlacement)) else { return images }
+        return zip(images, placements).map { image, placement in
+            withPixels(of: image) { context, pixels in
+                headgear.erase(in: pixels, width: image.width, height: image.height,
+                               bytesPerRow: context.bytesPerRow, bgra: false, placement: placement)
+                return context.makeImage()
+            } ?? image
         }
+    }
+
+    /// Where Clawd's head is in a frame, if it shows.
+    private static func headPlacement(_ image: CGImage) -> ClawdHead.Placement? {
+        withPixels(of: image) { context, buffer in
+            let pixels = ClawdHead.pixels(of: buffer, width: image.width, height: image.height,
+                                          bytesPerRow: context.bytesPerRow, bgra: false)
+            return ClawdHead.placement(pixels: pixels, width: image.width, height: image.height)
+        }
+    }
+
+    /// Calls `body` with `image` drawn into a premultiplied RGBA sRGB context
+    /// of its size, and that context's pixels (top row first).
+    private static func withPixels<T>(of image: CGImage,
+                                      _ body: (CGContext, UnsafeMutablePointer<UInt8>) -> T?) -> T? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data
+        else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return body(context, data.assumingMemoryBound(to: UInt8.self))
     }
 
     /// A new, clear premultiplied BGRA sRGB surface with `draw` drawn into

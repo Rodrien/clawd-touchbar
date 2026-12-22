@@ -181,9 +181,22 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(pane.playfulCaption.stringValue, AppearancePane.playfulCaption(enabled: false))
     }
 
-    func testAppearance_captionCoversEveryCase() {
-        XCTAssertTrue(AppearancePane.seasonalCaption(enabled: true, inSeason: false).contains("December 1"))
-        XCTAssertTrue(AppearancePane.seasonalCaption(enabled: false, inSeason: false).contains("won't"))
+    func testAppearance_captionSaysWhatsOnOrWhatsNext() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func caption(_ month: Int, _ day: Int, _ enabled: Bool) -> String {
+            let date = utc.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+            return AppearancePane.seasonalCaption(enabled: enabled, on: date, calendar: utc)
+        }
+        XCTAssertEqual(caption(12, 22, true),
+                       "Clawds are wearing Santa hats for the holidays until January 6. Uncheck to take them off.")
+        XCTAssertEqual(caption(10, 31, false), "Check to give every Clawd a witch hat for Halloween until October 31.")
+        XCTAssertEqual(caption(2, 12, true),
+                       "Clawds are wearing hearts for Valentine's Day until February 14. Uncheck to take them off.")
+        XCTAssertEqual(caption(3, 1, true), "Next up: green top hats for St. Patrick's Day, March 15 to March 17.")
+        XCTAssertEqual(caption(4, 1, false),
+                       "Clawds won't dress up. Check to get party hats for Clawd's birthday, May 30 to May 31.")
+        XCTAssertEqual(caption(11, 1, true), "Next up: Santa hats for the holidays, December 1 to January 6.")
     }
 
     // MARK: - Hooks
