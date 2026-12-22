@@ -1,8 +1,8 @@
 import AppKit
 import CoreImage
 
-/// Menu bar item: the live sessions (click one to jump to its terminal), the
-/// Touch Bar pause switch, and the way into Settings. The icon is a monochrome Clawd outline that turns
+/// Menu bar item: the live sessions (click one to jump to its terminal) and
+/// the way into Settings. The icon is a monochrome Clawd outline that turns
 /// into the full-colour sprite, with a count, while sessions are waiting on the
 /// user. In menu-bar-only mode it is Clawd's only presence.
 final class StatusMenu: NSObject, NSMenuDelegate {
@@ -10,7 +10,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     struct Hooks {
         var sessions: () -> [MascotRegistry.SessionSummary]
         var focus: (String) -> Void
-        var showOnTouchBar: () -> Bool
         var showSettings: () -> Void
     }
 
@@ -71,14 +70,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-
-        let onTouchBar = hooks.showOnTouchBar()
-        if onTouchBar {
-            let paused = TouchBarController.shared.isPaused
-            menu.addItem(item(paused ? "Resume Touch Bar" : "Pause Touch Bar",
-                              action: #selector(togglePause), key: "p"))
-        }
-
         menu.addItem(item("Settings…", action: #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit Clawd", action: #selector(quit), key: "q"))
@@ -134,11 +125,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func focusSession(_ sender: NSMenuItem) {
         guard let mascotId = sender.representedObject as? String else { return }
         hooks.focus(mascotId)
-    }
-
-    @objc private func togglePause() {
-        let stage = TouchBarController.shared
-        stage.setPaused(!stage.isPaused)
     }
 
     @objc private func showSettings() {

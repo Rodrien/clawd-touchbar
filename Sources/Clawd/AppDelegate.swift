@@ -61,7 +61,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = StatusMenu(hooks: .init(
             sessions: { [weak self] in self?.registry.sessions ?? [] },
             focus: { [weak self] mascotId in self?.focusSession(tappedMascot: mascotId) },
-            showOnTouchBar: { [weak self] in self?.touchBarOn ?? false },
             showSettings: { [weak self] in self?.showSettings() }
         ))
         statusMenu = menu

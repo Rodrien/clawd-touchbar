@@ -181,9 +181,9 @@ final class GeneralPane: SettingsPane {
         }
         switch (touchBar, menuBar) {
         case (true, true):
-            return "Clawds walk on the Touch Bar; the menu bar icon lists your sessions and counts the ones waiting on you."
+            return "Clawds walk on the Touch Bar; the menu bar icon lists your sessions. Tap Clawd's logo in the Control Strip to hand the Touch Bar back for a moment."
         case (true, false):
-            return "No menu bar icon. To come back here, open Clawd again from Applications or Spotlight."
+            return "No menu bar icon. To come back here, open Clawd again from Applications or Spotlight. Tap Clawd's logo in the Control Strip to hand the Touch Bar back for a moment."
         default:
             return "The Touch Bar goes back to other apps. Clawd keeps tracking your sessions in the menu bar."
         }
