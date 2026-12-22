@@ -15,6 +15,8 @@ A few times a year, every Clawd dresses up. That covers the Touch Bar, the deskt
 | Witch hat | Halloween | October 24 | October 31 | `witchHat` |
 | Santa hat | The holidays | December 1 | January 6 | `santaHat` |
 
+![Every outfit on six Clawds in different poses and colours](../assets/seasonal-clawds.png)
+
 Both days are included. Clawd's birthday is the date of this repository's first commit, May 30, 2026; he keeps the hat on for a second day.
 
 Back to [the index](README.md).
