@@ -1,28 +1,36 @@
 import Foundation
 import CoreGraphics
 
-/// Where Clawd shows up.
-enum DisplayMode: String {
-    /// Walking Clawds on the Touch Bar, plus the menu bar item.
-    case touchBar
-    /// Menu bar item only. The only option on Macs without a Touch Bar.
-    case menuBarOnly
-}
-
 /// User settings, persisted in UserDefaults (dev.bhavya.clawd-touchbar).
+///
+/// Where Clawd shows up: the Touch Bar, the menu bar, or both. The app keeps
+/// at least one on (see `AppDelegate`); the desktop pet is separate.
 enum Preferences {
-    private static let displayModeKey = "displayMode"
+    /// Before the two checkboxes there was one choice, "touchBar" (Touch Bar
+    /// plus menu bar icon) or "menuBarOnly". Still read, to carry it over.
+    private static let legacyDisplayModeKey = "displayMode"
+    private static let showOnTouchBarKey = "showOnTouchBar"
+    private static let showInMenuBarKey = "showInMenuBar"
 
-    /// What the user picked. Macs without a Touch Bar run menu-bar-only
-    /// regardless; see `AppDelegate.effectiveDisplayMode`.
-    static var preferredDisplayMode: DisplayMode {
-        get { UserDefaults.standard.string(forKey: displayModeKey).flatMap(DisplayMode.init) ?? .touchBar }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: displayModeKey) }
+    /// Walking Clawds on the Touch Bar. On by default. Macs without a Touch
+    /// Bar ignore it.
+    static var showOnTouchBar: Bool {
+        get {
+            if let value = UserDefaults.standard.object(forKey: showOnTouchBarKey) as? Bool { return value }
+            return UserDefaults.standard.string(forKey: legacyDisplayModeKey) != "menuBarOnly"
+        }
+        set { UserDefaults.standard.set(newValue, forKey: showOnTouchBarKey) }
+    }
+
+    /// The menu bar icon with the session list. On by default.
+    static var showInMenuBar: Bool {
+        get { UserDefaults.standard.object(forKey: showInMenuBarKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: showInMenuBarKey) }
     }
 }
 
-/// Where desktop-pet Clawds walk, if anywhere. Independent of `DisplayMode`,
-/// so a Touch Bar Mac can show both.
+/// Where desktop-pet Clawds walk, if anywhere. Independent of the Touch Bar
+/// and menu bar settings, so a Touch Bar Mac can show Clawds in both places.
 enum DesktopPetPlacement: String, CaseIterable {
     /// No desktop window.
     case off
@@ -75,5 +83,18 @@ extension Preferences {
     static var desktopPetPlacement: DesktopPetPlacement {
         get { UserDefaults.standard.string(forKey: desktopPetKey).flatMap(DesktopPetPlacement.init) ?? .off }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: desktopPetKey) }
+    }
+}
+
+/// Where Clawd actually shows, given the settings: on the Touch Bar only on
+/// Macs that have one, and in the menu bar whenever it isn't on the Touch
+/// Bar, so it never disappears altogether.
+struct DisplayPlaces: Equatable {
+    var touchBar: Bool
+    var menuBar: Bool
+
+    static func resolve(hasTouchBar: Bool, showOnTouchBar: Bool, showInMenuBar: Bool) -> DisplayPlaces {
+        let touchBar = hasTouchBar && showOnTouchBar
+        return DisplayPlaces(touchBar: touchBar, menuBar: !touchBar || showInMenuBar)
     }
 }

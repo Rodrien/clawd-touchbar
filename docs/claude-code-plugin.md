@@ -81,7 +81,7 @@ Still, two `curl` processes per event is wasted work. After installing the plugi
 
 ### The setup window
 
-Clawd's setup window (menu bar › **Show Setup…**) is the settings route: its **Install Hooks** button writes the hooks into `settings.json`, and it also shows the snippet. It reads `enabledPlugins` in `~/.claude/settings.json`, so it knows when this plugin is enabled. It then says there's nothing to install, asks before installing the settings hooks anyway, and suggests **Remove Hooks** if both are present. See [Hook installation](hook-installation.md). The window's "Waiting…" indicator turns to "Connected!" on the first hook event of either kind, so you can still use it to check the plugin works.
+Clawd's **Settings › Hooks** tab (and the setup window) is the settings route: its **Install Hooks** button writes the hooks into `settings.json`, and it also shows the snippet. It reads `enabledPlugins` in `~/.claude/settings.json`, so it knows when this plugin is enabled. It then says there's nothing to install, asks before installing the settings hooks anyway, and suggests **Remove Hooks** if both are present. See [Hook installation](hook-installation.md). The window's "Waiting…" indicator turns to "Connected!" on the first hook event of either kind, so you can still use it to check the plugin works.
 
 ## What the hook runs
 

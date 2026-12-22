@@ -11,7 +11,7 @@ Back to [the index](README.md).
 
 ## Turning it on
 
-Open the Clawd menu in the menu bar and pick **Settings › Desktop Pet**:
+Open the Clawd menu in the menu bar, choose **Settings…**, and go to the **Desktop Pet** tab. Pick a **Placement**:
 
 | Choice | What you get |
 |---|---|
@@ -19,11 +19,11 @@ Open the Clawd menu in the menu bar and pick **Settings › Desktop Pet**:
 | **Along the Dock** | Clawds walk the full width of the screen, standing on top of the Dock. If the Dock autohides or sits on the left or right, they walk on the bottom edge of the screen instead. |
 | **Beside the Dock** | Clawds stay in the empty strips left and right of a bottom Dock, so they never cover its icons. They spread over both strips, and a Clawd reaching the Dock hops across to the other strip when it has fewer Clawds, as if it walked behind the Dock, so even a single Clawd uses both sides. If the Dock autohides or sits on a side, there is nothing to stand beside, so they walk the whole bottom edge. If the Dock is so wide that no strip fits a Clawd, they stand on top of it, as in Along the Dock. |
 
-The choice takes effect immediately and is saved in Clawd's preferences (`defaults read dev.bhavya.clawd-touchbar desktopPet`: `off`, `alongDock` or `besideDock`). It is separate from **Show Clawd on: Touch Bar / Menu Bar Only**, so a Touch Bar Mac can show Clawds in both places.
+The choice takes effect immediately and is saved in Clawd's preferences (`defaults read dev.bhavya.clawd-touchbar desktopPet`: `off`, `alongDock` or `besideDock`). It is separate from the **Touch Bar** and **Menu bar** checkboxes in **Settings › General**, so a Touch Bar Mac can show Clawds in both places.
 
 ### Size
 
-The same submenu has a **Size** section:
+The same tab has a **Size** menu (disabled while the placement is Off):
 
 | Size | Points per sprite pixel | Clawd's height |
 |---|---|---|
@@ -93,7 +93,7 @@ While Clawds walk, their positions update about 30 times a second, and each Claw
 
 | Problem | What to try |
 |---|---|
-| No Clawds on the desktop | Check **Settings › Desktop Pet** isn't **Off**. If an app is full screen on the Dock's display, Clawds are hidden until you leave full screen. |
+| No Clawds on the desktop | Check **Settings › Desktop Pet › Placement** isn't **Off**. If an app is full screen on the Dock's display, Clawds are hidden until you leave full screen. |
 | Clawds are on the wrong display | They follow the Dock. Move the Dock (move the pointer to the bottom of the display you want and wait), or turn off autohide so Clawd can see which display has it. |
 | Clawds walk over the ends of the Dock in Beside the Dock | The width estimate is short, most likely because of minimised windows. Use Along the Dock, or set minimised windows to go into their app's icon (**System Settings › Desktop & Dock › Minimise windows into application icon**). |
 | The strips beside the Dock look narrower than they need to be | Expected with magnification on, or with many running apps. The estimate errs wide on purpose. |

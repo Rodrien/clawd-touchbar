@@ -16,6 +16,12 @@ import QuartzCore
 /// Directory layout in bundle: Contents/Resources/sprites/<state>/*.gif
 final class SpriteAnimator {
     private let imageView: NSImageView
+    /// Shows the outfit (see `SpriteFrames.overlays`) over the sprite. Kept
+    /// out of `imageView` so its tint doesn't reach the outfit.
+    private let overlayView: NSView?
+    /// What Clawd wears, asked on every sprite change so a season starts or
+    /// ends at the next one.
+    private let outfit: () -> Outfit?
     private let frameCache: SpriteFrameCache
     private let bundle: Bundle
     /// The sprite on screen, held so the cache keeps it while it shows.
@@ -57,10 +63,15 @@ final class SpriteAnimator {
     /// in every state, whatever props each GIF has around him.
     private(set) var currentSpriteSize: NSSize = .zero
 
-    /// `frameCache` and `bundle` (whose Resources hold `sprites/`) are
-    /// for tests; the app uses the defaults.
-    init(imageView: NSImageView, frameCache: SpriteFrameCache = .shared, bundle: Bundle = .main) {
+    /// `overlayView`, if given, should cover `imageView` exactly. `outfit`,
+    /// `frameCache` and `bundle` (whose Resources hold `sprites/`) are for
+    /// tests; the app uses the defaults.
+    init(imageView: NSImageView, overlayView: NSView? = nil,
+         outfit: @escaping () -> Outfit? = { Outfit.current() },
+         frameCache: SpriteFrameCache = .shared, bundle: Bundle = .main) {
         self.imageView = imageView
+        self.overlayView = overlayView
+        self.outfit = outfit
         self.frameCache = frameCache
         self.bundle = bundle
         imageView.wantsLayer = true  // frames play on the layer; also needed for CATransition
@@ -72,6 +83,11 @@ final class SpriteAnimator {
         // filtered, as NSImageView drew them. A stage may set nearest for both.
         imageView.layer?.contentsGravity = .resizeAspect
         imageView.layer?.magnificationFilter = .nearest
+        if let overlayView {
+            overlayView.wantsLayer = true
+            overlayView.layer?.contentsGravity = .resizeAspect
+            overlayView.layer?.magnificationFilter = .nearest
+        }
         loadPools()
     }
 
@@ -90,7 +106,7 @@ final class SpriteAnimator {
             return
         }
 
-        guard let sprite = frameCache.frames(at: url) else {
+        guard let sprite = frameCache.frames(at: url, outfit: overlayView == nil ? nil : outfit()) else {
             FileHandle.standardError.write(Data(
                 "clawd-touchbar: could not decode sprite \(url.lastPathComponent)\n".utf8
             ))
@@ -115,6 +131,23 @@ final class SpriteAnimator {
         // NSImageView, is what shows. (AppKit may reset the model contents.)
         layer.contents = sprite.frames.first
         layer.add(sprite.animation(), forKey: Self.framesKey)
+        // Added in the same transaction, the outfit starts on the same frame.
+        if let overlay = overlayView?.layer {
+            if animated, currentState != nil {
+                let transition = CATransition()
+                transition.type = .fade
+                transition.duration = fadeDuration
+                transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                overlay.add(transition, forKey: kCATransition)
+            }
+            if let overlays = sprite.overlays {
+                overlay.contents = overlays.first
+                overlay.add(sprite.animation(of: overlays), forKey: Self.framesKey)
+            } else {
+                overlay.removeAnimation(forKey: Self.framesKey)
+                overlay.contents = nil
+            }
+        }
         CATransaction.commit()
         currentState = state
     }

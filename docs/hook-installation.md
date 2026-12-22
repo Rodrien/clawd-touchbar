@@ -9,7 +9,7 @@ Clawd learns what Claude Code is doing through hooks: every hook event runs a `c
 
 ## The setup window
 
-It opens on first launch. Reopen it any time from the menu bar: **Show Setup…**.
+It opens on first launch. The same status line and buttons are in **Settings › Hooks** (menu bar › **Settings…**); its **Set Up by Hand…** button reopens this window, snippet included.
 
 | Status line | Button | What the button does |
 |---|---|---|

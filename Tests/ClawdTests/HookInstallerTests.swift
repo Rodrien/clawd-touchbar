@@ -67,9 +67,9 @@ final class HookInstallerTests: XCTestCase {
 
     func testPartialStatusText_summarisesAllEvents() {
         let all = OnboardingWindow.handledEvents
-        XCTAssertEqual(OnboardingWindow.partialStatusText(missing: [], outdated: all),
+        XCTAssertEqual(HookSetupPanel.partialStatusText(missing: [], outdated: all),
                        "Clawd's hooks are outdated on all \(all.count) events. Update to fix them.")
-        XCTAssertTrue(OnboardingWindow.partialStatusText(missing: ["Stop"], outdated: []).contains("missing on Stop"))
+        XCTAssertTrue(HookSetupPanel.partialStatusText(missing: ["Stop"], outdated: []).contains("missing on Stop"))
     }
 
     // MARK: - Plugin
