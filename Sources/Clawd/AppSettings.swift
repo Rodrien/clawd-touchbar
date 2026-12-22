@@ -17,6 +17,9 @@ struct AppSettings {
     var setDesktopPetSize: (DesktopPetSize) -> Void
     var seasonalClawds: () -> Bool = { Preferences.seasonalOutfits }
     var setSeasonalClawds: (Bool) -> Void = { Preferences.seasonalOutfits = $0 }
+    /// Each Clawd wears a random outfit, whatever the date.
+    var mixedOutfits: () -> Bool = { Preferences.mixedOutfits }
+    var setMixedOutfits: (Bool) -> Void = { Preferences.mixedOutfits = $0 }
     /// Clawds high-five when they meet.
     var playfulClawds: () -> Bool = { Preferences.playfulClawds }
     var setPlayfulClawds: (Bool) -> Void = { Preferences.playfulClawds = $0 }

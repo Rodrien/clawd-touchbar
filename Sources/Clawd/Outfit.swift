@@ -81,18 +81,48 @@ enum Outfit: String, CaseIterable {
             .first { $0 != now }
     }
 
-    /// What Clawd wears now: `CLAWD_OUTFIT` (an outfit name, or `none`) when
-    /// set, for trying outfits out of season; otherwise the season's outfit,
-    /// unless the user turned Seasonal Clawds off.
-    static func current(date: Date = Date(),
+    /// What the Clawd called `id` wears now: `CLAWD_OUTFIT` (an outfit name,
+    /// or `none`) when set, for trying outfits out of season; nothing if the
+    /// user turned Seasonal Clawds off; one of his own from the mix if they
+    /// asked for that; otherwise the season's outfit.
+    static func current(for id: String? = nil, date: Date = Date(),
                         environment: [String: String] = ProcessInfo.processInfo.environment,
-                        enabled: Bool = Preferences.seasonalOutfits) -> Outfit? {
+                        enabled: Bool = Preferences.seasonalOutfits,
+                        mixed: Bool = Preferences.mixedOutfits, mix: OutfitMix = .shared) -> Outfit? {
         if let forced = environment["CLAWD_OUTFIT"] { return Outfit(rawValue: forced) }
-        return enabled ? inSeason(on: date) : nil
+        guard enabled else { return nil }
+        if mixed, let id { return mix.outfit(for: id) }
+        return inSeason(on: date)
     }
 
     /// Posted when the outfit setting changes, so stages re-dress their Clawds.
     static let didChange = Notification.Name("dev.bhavya.clawd-touchbar.outfitDidChange")
+}
+
+/// A random outfit for each Clawd, whatever the date. He keeps it, on every
+/// stage and through every sprite, until the app quits or the mix is dealt
+/// again. Outfits are dealt like cards, all of them before any comes up twice,
+/// so a handful of Clawds don't end up in the same hat. Main thread only, like
+/// the stages.
+final class OutfitMix {
+    static let shared = OutfitMix()
+
+    private var dealt: [String: Outfit] = [:]
+    private var deck: [Outfit] = []
+
+    func outfit(for id: String) -> Outfit {
+        if let outfit = dealt[id] { return outfit }
+        if deck.isEmpty { deck = Outfit.allCases.shuffled() }
+        let outfit = deck.removeLast()
+        dealt[id] = outfit
+        return outfit
+    }
+
+    /// Everyone gets a new outfit the next time they ask.
+    func dealAgain() {
+        dealt = [:]
+        deck = []
+    }
 }
 
 // MARK: - In words, for Settings
@@ -146,6 +176,20 @@ extension Preferences {
         get { UserDefaults.standard.object(forKey: seasonalOutfitsKey) as? Bool ?? true }
         set {
             UserDefaults.standard.set(newValue, forKey: seasonalOutfitsKey)
+            NotificationCenter.default.post(name: Outfit.didChange, object: nil)
+        }
+    }
+
+    private static let mixedOutfitsKey = "mixedOutfits"
+
+    /// Whether each Clawd wears a random outfit all year instead of the
+    /// season's (off by default). Only counts while `seasonalOutfits` is on.
+    /// Turning it on deals a new mix.
+    static var mixedOutfits: Bool {
+        get { UserDefaults.standard.bool(forKey: mixedOutfitsKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: mixedOutfitsKey)
+            if newValue { OutfitMix.shared.dealAgain() }
             NotificationCenter.default.post(name: Outfit.didChange, object: nil)
         }
     }

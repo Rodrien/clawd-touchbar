@@ -18,6 +18,7 @@ final class SettingsWindowTests: XCTestCase {
         var pet: DesktopPetPlacement = .off
         var size: DesktopPetSize = .medium
         var seasonal = true
+        var mixed = false
         var playful = true
         var demo = false
         var login: LoginItem.State = .off
@@ -36,6 +37,8 @@ final class SettingsWindowTests: XCTestCase {
                 setDesktopPetSize: { self.size = $0 },
                 seasonalClawds: { self.seasonal },
                 setSeasonalClawds: { self.seasonal = $0 },
+                mixedOutfits: { self.mixed },
+                setMixedOutfits: { self.mixed = $0 },
                 playfulClawds: { self.playful },
                 setPlayfulClawds: { self.playful = $0 },
                 isDemoRunning: { self.demo },
@@ -169,6 +172,22 @@ final class SettingsWindowTests: XCTestCase {
         pane.seasonalCheckbox.performClick(nil)
         XCTAssertFalse(fake.seasonal)
         XCTAssertTrue(pane.seasonalCaption.stringValue.hasPrefix("Check"))
+    }
+
+    func testAppearance_mixesOutfitsOnlyWhileDressingUp() {
+        let fake = Fake()
+        let pane = loaded(AppearancePane(settings: fake.settings))
+        XCTAssertEqual(pane.mixedCheckbox.state, .off)
+        XCTAssertTrue(pane.mixedCheckbox.isEnabled)
+        pane.mixedCheckbox.performClick(nil)
+        XCTAssertTrue(fake.mixed)
+        XCTAssertTrue(pane.seasonalCaption.stringValue.contains("random"))
+
+        pane.seasonalCheckbox.performClick(nil)
+        XCTAssertFalse(pane.mixedCheckbox.isEnabled)
+        XCTAssertEqual(pane.mixedCheckbox.state, .on, "remembered for next time")
+        XCTAssertTrue(fake.mixed)
+        XCTAssertTrue(pane.seasonalCaption.stringValue.hasPrefix("Clawds won't dress up"))
     }
 
     func testAppearance_turnsPlayfulClawdsOff() {

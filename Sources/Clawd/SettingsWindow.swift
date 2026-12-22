@@ -321,6 +321,8 @@ final class DesktopPetPane: SettingsPane {
 
 final class AppearancePane: SettingsPane {
     let seasonalCheckbox = NSButton()
+    /// Only counts, and can only be changed, while `seasonalCheckbox` is on.
+    let mixedCheckbox = NSButton()
     let seasonalCaption = SettingsPane.caption()
     let playfulCheckbox = NSButton()
     let playfulCaption = SettingsPane.caption()
@@ -328,7 +330,13 @@ final class AppearancePane: SettingsPane {
     var today: () -> Date = { Date() }
 
     /// What Clawds wear on `date`, or what's next and when.
-    static func seasonalCaption(enabled: Bool, on date: Date, calendar: Calendar = Outfit.calendar) -> String {
+    static func seasonalCaption(enabled: Bool, mixed: Bool = false, on date: Date,
+                                calendar: Calendar = Outfit.calendar) -> String {
+        if mixed {
+            return enabled
+                ? "Each Clawd wears an outfit picked at random, whatever the date."
+                : "Clawds won't dress up. Check to give each one a random outfit, whatever the date."
+        }
         if let outfit = Outfit.inSeason(on: date, calendar: calendar) {
             let until = "for \(outfit.occasion) until \(outfit.season.last.name)"
             return enabled
@@ -345,17 +353,22 @@ final class AppearancePane: SettingsPane {
         seasonalCheckbox.title = "Dress up for the season"
         seasonalCheckbox.target = self
         seasonalCheckbox.action = #selector(toggleSeasonal)
+        mixedCheckbox.setButtonType(.switch)
+        mixedCheckbox.title = "Mix all outfits, all year"
+        mixedCheckbox.target = self
+        mixedCheckbox.action = #selector(toggleMixed)
         playfulCheckbox.setButtonType(.switch)
         playfulCheckbox.title = "High-five when they meet"
         playfulCheckbox.target = self
         playfulCheckbox.action = #selector(togglePlayful)
         let grid = form([
             ("Seasonal Clawds:", seasonalCheckbox),
+            (nil, mixedCheckbox),
             (nil, seasonalCaption),
             ("Playful Clawds:", playfulCheckbox),
             (nil, playfulCaption),
         ])
-        gap(grid, before: 2, 16)
+        gap(grid, before: 3, 16)
         return grid
     }
 
@@ -368,7 +381,10 @@ final class AppearancePane: SettingsPane {
     override func refresh() {
         let enabled = settings.seasonalClawds()
         seasonalCheckbox.state = enabled ? .on : .off
-        seasonalCaption.stringValue = Self.seasonalCaption(enabled: enabled, on: today())
+        let mixed = settings.mixedOutfits()
+        mixedCheckbox.state = mixed ? .on : .off
+        mixedCheckbox.isEnabled = enabled
+        seasonalCaption.stringValue = Self.seasonalCaption(enabled: enabled, mixed: mixed, on: today())
         let playful = settings.playfulClawds()
         playfulCheckbox.state = playful ? .on : .off
         playfulCaption.stringValue = Self.playfulCaption(enabled: playful)
@@ -376,6 +392,11 @@ final class AppearancePane: SettingsPane {
 
     @objc private func togglePlayful() {
         settings.setPlayfulClawds(playfulCheckbox.state == .on)
+        refresh()
+    }
+
+    @objc private func toggleMixed() {
+        settings.setMixedOutfits(mixedCheckbox.state == .on)
         refresh()
     }
 

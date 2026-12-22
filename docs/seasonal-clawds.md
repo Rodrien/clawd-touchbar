@@ -25,6 +25,16 @@ Open **Settings…** from the menu bar and uncheck **Appearance › Seasonal Cla
 
 The season is read from your Mac's date each time a Clawd changes sprite, so hats go on (or come off) at the first state change after midnight.
 
+## Mixing them all year
+
+Check **Appearance › Mix all outfits, all year** and each Clawd wears an outfit of his own, picked at random, whatever the date. It's off by default, and it needs Seasonal Clawds on.
+
+- Outfits are dealt like cards: the first five Clawds all wear something different before any outfit comes up again.
+- A Clawd keeps his outfit while he works, rests and jumps, and wears the same one on the Touch Bar and the desktop.
+- Unchecking and checking the box again deals a new mix. So does restarting Clawd.
+
+A mix keeps more sprites in memory than a single season's outfit, since the same animation in two outfits is two sets of frames. Only the ones on screen and a few recent ones are kept.
+
 ## Trying one out of season
 
 Launch Clawd with `CLAWD_OUTFIT` set to a name from the table. It wins over the date and the setting. `CLAWD_OUTFIT=none` keeps every outfit off. The caption in Settings still goes by the date.

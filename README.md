@@ -185,7 +185,7 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 |---|---|
 | **General** | **Show Clawd on:** check **Touch Bar**, **Menu bar**, or both. At least one stays on: whichever is the only one checked is locked. Unchecking Menu bar hides the menu bar icon; to get back to Settings, open Clawd again from Applications or Spotlight. Turning the Touch Bar back on brings every live session's Clawd with it. To hand the Touch Bar back for just a moment, tap Clawd's logo in the Control Strip instead. On a Mac without a Touch Bar, the menu bar is the only option. **Startup:** **Launch Clawd at login**; macOS may ask you to approve it in System Settings › General › Login Items. |
 | **Desktop Pet** | **Placement:** **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
-| **Appearance** | **Seasonal Clawds:** a Santa hat in December, and something else to wear for four other occasions; the caption says what's on now or what's next. On by default; uncheck it to keep Clawds as they are all year. See [Seasonal Clawds](#seasonal-clawds). **Playful Clawds:** idle Clawds high-five when they meet. On by default. See [Playful Clawds](#playful-clawds). |
+| **Appearance** | **Seasonal Clawds:** a Santa hat in December, and something else to wear for four other occasions; the caption says what's on now or what's next. On by default; uncheck it to keep Clawds as they are all year. **Mix all outfits, all year** gives each Clawd a random one instead, whatever the date. Off by default. See [Seasonal Clawds](#seasonal-clawds). **Playful Clawds:** idle Clawds high-five when they meet. On by default. See [Playful Clawds](#playful-clawds). |
 | **Hooks** | Whether Clawd's hooks are installed, with **Install / Update / Remove Hooks**, and **Set Up by Hand…** for the snippet. See [Configure](#configure). |
 | **Advanced** | **Demo mode** cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Needs Clawds on the Touch Bar or the desktop. |
 
@@ -212,7 +212,7 @@ Every Clawd dresses up for the season: on the Touch Bar, on the desktop pet, sub
 | Witch hat | Halloween, October 24 to 31 |
 | Santa hat | The holidays, December 1 to January 6 |
 
-An outfit keeps its own colours whatever colour the session's Clawd is, and follows him through every animation, from bouncing to lying flat asleep. Turn it off any time in **Settings › Appearance › Seasonal Clawds** (menu bar › **Settings…**); it takes effect immediately and is remembered. How it works, and how to try an outfit out of season, is in [docs/seasonal-clawds.md](docs/seasonal-clawds.md).
+An outfit keeps its own colours whatever colour the session's Clawd is, and follows him through every animation, from bouncing to lying flat asleep. Can't wait for Halloween? Check **Mix all outfits, all year** and each Clawd wears one picked at random, whatever the date. Turn dressing up off any time in **Settings › Appearance › Seasonal Clawds** (menu bar › **Settings…**); it takes effect immediately and is remembered. How it works, and how to try an outfit out of season, is in [docs/seasonal-clawds.md](docs/seasonal-clawds.md).
 
 ### Playful Clawds
 
@@ -232,7 +232,7 @@ Read these before installing. They're real and they will affect you.
 
 **Tested hardware.** One Touch Bar machine: a 13-inch M1 MacBook Pro (2020). Menu-bar-only mode was tested on that same machine by launching with `CLAWD_SIMULATE_NO_TOUCHBAR=1`, which makes Clawd behave as if there were no Touch Bar. The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
 
-**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (215 cases across hook parsing and duplicate filtering, state machine, the per-session registry, the menu bar summary, display-mode switching, onboarding snippets and hook installation, tap-to-jump session lookup, sprite frame decoding and caching, seasonal outfits, and the desktop pet's Dock geometry, walking and hit-testing) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
+**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (221 cases across hook parsing and duplicate filtering, state machine, the per-session registry, the menu bar summary, display-mode switching, onboarding snippets and hook installation, tap-to-jump session lookup, sprite frame decoding and caching, seasonal outfits, and the desktop pet's Dock geometry, walking and hit-testing) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
 
 ## Why is this a thing
 

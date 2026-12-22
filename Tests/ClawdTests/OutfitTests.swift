@@ -80,10 +80,10 @@ final class OutfitTests: XCTestCase {
     func testCurrent_respectsSettingAndOverride() {
         // Dates at noon UTC, read in the Mac's own time zone.
         let christmas = date(12, 25), summer = date(7, 4)
-        XCTAssertEqual(Outfit.current(date: christmas, environment: [:], enabled: true), .santaHat)
-        XCTAssertNil(Outfit.current(date: christmas, environment: [:], enabled: false))
-        XCTAssertNil(Outfit.current(date: summer, environment: [:], enabled: true))
-        XCTAssertNil(Outfit.current(date: christmas, environment: ["CLAWD_OUTFIT": "none"], enabled: true))
+        XCTAssertEqual(Outfit.current(date: christmas, environment: [:], enabled: true, mixed: false), .santaHat)
+        XCTAssertNil(Outfit.current(date: christmas, environment: [:], enabled: false, mixed: false))
+        XCTAssertNil(Outfit.current(date: summer, environment: [:], enabled: true, mixed: false))
+        XCTAssertNil(Outfit.current(date: christmas, environment: ["CLAWD_OUTFIT": "none"], enabled: true, mixed: false))
     }
 
     func testCurrent_everyOutfitCanBeForcedByName() {
@@ -92,7 +92,7 @@ final class OutfitTests: XCTestCase {
         XCTAssertEqual(Set(names.values), Set(Outfit.allCases))
         for (name, outfit) in names {
             for day in [date(12, 25), date(7, 4)] {
-                XCTAssertEqual(Outfit.current(date: day, environment: ["CLAWD_OUTFIT": name], enabled: false), outfit)
+                XCTAssertEqual(Outfit.current(date: day, environment: ["CLAWD_OUTFIT": name], enabled: false, mixed: false), outfit)
             }
         }
     }
@@ -521,7 +521,7 @@ final class OutfitTests: XCTestCase {
         for outfit in Outfit.allCases {
             let troupe = MascotTroupe(view: NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 200)),
                                       metrics: DesktopPetController.metrics(for: .medium), lanes: [0...1000],
-                                      outfit: { outfit }, spriteBundle: bundle)
+                                      outfit: { _ in outfit }, spriteBundle: bundle)
             troupe.add(id: "a", colorSlot: 2, isSubagent: false)
             let mascot = try XCTUnwrap(troupe.mascots["a"])
             XCTAssertEqual(mascot.imageView.contentFilters.count, 1)
@@ -529,6 +529,85 @@ final class OutfitTests: XCTestCase {
             XCTAssertTrue(mascot.view.contentFilters.isEmpty, "\(outfit)")
             XCTAssertNotNil(mascot.outfitView.layer?.animation(forKey: "clawd.frames"), "\(outfit)")
         }
+    }
+
+    // MARK: - The mix
+
+    func testMix_dealsEveryOutfitBeforeRepeatingAny() {
+        let mix = OutfitMix()
+        let first = (0..<5).map { mix.outfit(for: "a\($0)") }
+        let second = (0..<5).map { mix.outfit(for: "b\($0)") }
+        XCTAssertEqual(Set(first), Set(Outfit.allCases))
+        XCTAssertEqual(Set(second), Set(Outfit.allCases))
+        XCTAssertEqual((0..<5).map { mix.outfit(for: "a\($0)") }, first, "everyone keeps his own")
+    }
+
+    func testMix_isRandom_andDealtAgainOnRequest() {
+        let mix = OutfitMix()
+        var seen = Set<Outfit>()
+        for _ in 0..<200 {
+            seen.insert(mix.outfit(for: "a"))
+            mix.dealAgain()
+        }
+        XCTAssertEqual(seen, Set(Outfit.allCases))
+    }
+
+    func testCurrent_mixIgnoresTheDateButNotTheSwitchOrOverride() {
+        let mix = OutfitMix()
+        let own = mix.outfit(for: "a")
+        for day in [date(12, 25), date(7, 4), date(10, 31)] {
+            XCTAssertEqual(Outfit.current(for: "a", date: day, environment: [:], enabled: true, mixed: true, mix: mix), own)
+            XCTAssertNil(Outfit.current(for: "a", date: day, environment: [:], enabled: false, mixed: true, mix: mix))
+            XCTAssertNil(Outfit.current(for: "a", date: day, environment: ["CLAWD_OUTFIT": "none"],
+                                        enabled: true, mixed: true, mix: mix))
+            XCTAssertEqual(Outfit.current(for: "a", date: day, environment: ["CLAWD_OUTFIT": "heart"],
+                                          enabled: true, mixed: true, mix: mix), .heart)
+        }
+        XCTAssertNil(Outfit.current(for: "a", date: date(7, 4), environment: [:], enabled: true, mixed: false, mix: mix))
+    }
+
+    func testMix_aClawdKeepsHisOutfitThroughEveryStateAndOnEveryStage() throws {
+        let bundle = try XCTUnwrap(Bundle(url: try spritesDirectory().deletingLastPathComponent()))
+        let mix = OutfitMix()
+        var asked: [String: Set<Outfit>] = [:]
+        let stages = [DesktopPetController.metrics(for: .medium), TouchBarController.metrics].map { metrics in
+            MascotTroupe(view: NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 200)), metrics: metrics,
+                         lanes: [0...1000], outfit: { id in
+                             let outfit = mix.outfit(for: id)
+                             asked[id, default: []].insert(outfit)
+                             return outfit
+                         }, spriteBundle: bundle)
+        }
+        for stage in stages {
+            for id in ["a", "b", "c"] {
+                stage.add(id: id, colorSlot: 0, isSubagent: false)
+                stage.set(state: .thinking, tool: nil, id: id)
+                stage.set(state: .working, tool: "Bash", id: id)
+                XCTAssertNotNil(stage.mascots[id]?.outfitView.layer?.animation(forKey: "clawd.frames"))
+            }
+        }
+        XCTAssertEqual(asked.values.map(\.count), [1, 1, 1], "one outfit each")
+        XCTAssertEqual(asked.values.reduce(into: Set()) { $0.formUnion($1) }.count, 3, "all different")
+    }
+
+    func testMixSetting_offByDefaultRememberedAndAnnounced() {
+        let defaults = UserDefaults.standard, key = "mixedOutfits"
+        let saved = defaults.object(forKey: key)
+        defer { if let saved { defaults.set(saved, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.removeObject(forKey: key)
+        XCTAssertFalse(Preferences.mixedOutfits, "off until the user turns it on")
+
+        var announcements = 0
+        let observer = NotificationCenter.default.addObserver(forName: Outfit.didChange, object: nil, queue: nil) { _ in
+            announcements += 1
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        Preferences.mixedOutfits = true
+        XCTAssertEqual(defaults.object(forKey: key) as? Bool, true, "remembered across launches")
+        XCTAssertNotNil(Outfit.current(for: "a", date: date(7, 4), environment: [:], enabled: true))
+        Preferences.mixedOutfits = false
+        XCTAssertNil(Outfit.current(for: "a", date: date(7, 4), environment: [:], enabled: true))
+        XCTAssertEqual(announcements, 2, "each change tells the stages to re-dress")
     }
 
     // MARK: - The Seasonal Clawds setting
@@ -561,7 +640,7 @@ final class OutfitTests: XCTestCase {
         var outfit: Outfit? = .santaHat
         let troupe = MascotTroupe(view: NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 200)),
                                   metrics: DesktopPetController.metrics(for: .medium), lanes: [0...1000],
-                                  outfit: { outfit }, spriteBundle: bundle)
+                                  outfit: { _ in outfit }, spriteBundle: bundle)
         troupe.add(id: "a", colorSlot: 2, isSubagent: false)
         troupe.set(state: .working, tool: "Read", id: "a")   // clawd-idle-reading: hat needs room
         let mascot = try XCTUnwrap(troupe.mascots["a"])
