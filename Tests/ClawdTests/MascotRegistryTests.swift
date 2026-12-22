@@ -188,14 +188,37 @@ final class MascotRegistryTests: XCTestCase {
         XCTAssertEqual(stage.states[MascotRegistry.placeholderId], .sleeping)
     }
 
-    func testPreferredDisplayMode_defaultsToTouchBar_andPersists() {
-        let key = "displayMode"
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-        UserDefaults.standard.removeObject(forKey: key)
-        XCTAssertEqual(Preferences.preferredDisplayMode, .touchBar)
-        Preferences.preferredDisplayMode = .menuBarOnly
-        XCTAssertEqual(Preferences.preferredDisplayMode, .menuBarOnly)
+    func testShowOn_defaultsCarryOverAndPersist() {
+        let keys = ["displayMode", "showOnTouchBar", "showInMenuBar"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+        }
+        keys.forEach(UserDefaults.standard.removeObject(forKey:))
+        XCTAssertTrue(Preferences.showOnTouchBar, "Touch Bar on by default")
+        XCTAssertTrue(Preferences.showInMenuBar, "menu bar icon on by default")
+        // The old single choice carries over until the new setting is saved.
+        UserDefaults.standard.set("menuBarOnly", forKey: "displayMode")
+        XCTAssertFalse(Preferences.showOnTouchBar)
+        UserDefaults.standard.set("touchBar", forKey: "displayMode")
+        XCTAssertTrue(Preferences.showOnTouchBar)
+        Preferences.showOnTouchBar = false
+        Preferences.showInMenuBar = false
+        XCTAssertFalse(Preferences.showOnTouchBar)
+        XCTAssertFalse(Preferences.showInMenuBar)
+    }
+
+    func testDisplayPlaces_clawdNeverDisappears() {
+        func resolve(_ hasTouchBar: Bool, _ touchBar: Bool, _ menuBar: Bool) -> DisplayPlaces {
+            .resolve(hasTouchBar: hasTouchBar, showOnTouchBar: touchBar, showInMenuBar: menuBar)
+        }
+        XCTAssertEqual(resolve(true, true, true), DisplayPlaces(touchBar: true, menuBar: true))
+        XCTAssertEqual(resolve(true, true, false), DisplayPlaces(touchBar: true, menuBar: false))
+        XCTAssertEqual(resolve(true, false, true), DisplayPlaces(touchBar: false, menuBar: true))
+        XCTAssertEqual(resolve(true, false, false), DisplayPlaces(touchBar: false, menuBar: true), "both off: menu bar stays")
+        XCTAssertEqual(resolve(false, true, false), DisplayPlaces(touchBar: false, menuBar: true), "no Touch Bar: menu bar stays")
     }
 }
 #endif

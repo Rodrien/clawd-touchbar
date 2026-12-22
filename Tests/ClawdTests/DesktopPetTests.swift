@@ -491,10 +491,10 @@ final class DesktopPetPreferenceTests: XCTestCase {
         XCTAssertEqual(small.pointsPerSpritePixel, 0.25)
         XCTAssertEqual(large.footprint.width, small.footprint.width * 4, accuracy: 0.001)
         XCTAssertEqual(large.speeds.upperBound, small.speeds.upperBound * 4, accuracy: 0.001)
-        XCTAssertEqual(DesktopPetController.windowHeight(for: .medium), 88)
-        // The tallest sprite (170 GIF pixels) fits at every size.
+        XCTAssertEqual(DesktopPetController.windowHeight(for: .medium), 96)
+        // The tallest sprite (187 GIF pixels with a Santa hat) fits at every size.
         for size in DesktopPetSize.allCases {
-            XCTAssertGreaterThanOrEqual(DesktopPetController.windowHeight(for: size), 170 * size.pointsPerSpritePixel)
+            XCTAssertGreaterThanOrEqual(DesktopPetController.windowHeight(for: size), 187 * size.pointsPerSpritePixel)
         }
     }
 

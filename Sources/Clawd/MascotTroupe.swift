@@ -127,9 +127,24 @@ final class MascotTroupe {
     /// orange; the rest are spread so neighbouring slots read as distinct.
     static let hueAngles: [CGFloat] = [0, 2.4, -2.0, 1.2, -0.9, 3.1, 0.6, -1.4]
 
+    /// Shows an outfit over the sprite. Its layer's contents belong to
+    /// SpriteAnimator, so AppKit is told it draws nothing; clicks go to the
+    /// stage, as they do for the sprite.
+    final class OutfitView: NSView {
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() {}
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
     final class Mascot {
-        let imageView = NSImageView()
-        lazy var animator = SpriteAnimator(imageView: imageView)
+        /// What the stage moves, fades and hit-tests: the sprite (tinted) with
+        /// its outfit (never tinted) on top, both filling it.
+        let view = NSView()
+        let imageView: NSImageView
+        let outfitView: OutfitView
+        let animator: SpriteAnimator
+        /// The tool behind the current sprite, to pick it again when re-dressing.
+        var tool: String?
         let size: NSSize
         var x: CGFloat
         var direction: CGFloat
@@ -137,12 +152,24 @@ final class MascotTroupe {
         var lane: Int
         var state: ClawdState = .idle
 
-        init(size: NSSize, x: CGFloat, direction: CGFloat, speed: CGFloat, lane: Int) {
+        init(size: NSSize, x: CGFloat, direction: CGFloat, speed: CGFloat, lane: Int,
+             outfit: @escaping () -> Outfit? = { Outfit.current() }, spriteBundle: Bundle = .main) {
+            let imageView = NSImageView(), outfitView = OutfitView()
+            self.imageView = imageView
+            self.outfitView = outfitView
+            animator = SpriteAnimator(imageView: imageView, overlayView: outfitView,
+                                      outfit: outfit, bundle: spriteBundle)
             self.size = size
             self.x = x
             self.direction = direction
             self.speed = speed
             self.lane = lane
+            view.wantsLayer = true
+            for subview in [imageView, outfitView] as [NSView] {
+                subview.frame = view.bounds
+                subview.autoresizingMask = [.width, .height]
+                view.addSubview(subview)
+            }
         }
     }
 
@@ -153,6 +180,11 @@ final class MascotTroupe {
     var onTick: (() -> Void)?
     private var timer: Timer?
     private var running = false
+    private var outfitObserver: NSObjectProtocol?
+    /// What Clawds wear; asked on every sprite change.
+    private let outfit: () -> Outfit?
+    /// Where the sprites come from (tests point it at the repo).
+    private let spriteBundle: Bundle
 
     /// Walkable x ranges in `view`. Mascots are spread over them and stay in
     /// theirs; changing the lanes moves anyone left outside.
@@ -160,10 +192,21 @@ final class MascotTroupe {
         didSet { if lanes != oldValue { relane(redistribute: lanes.count != oldValue.count) } }
     }
 
-    init(view: NSView, metrics: Metrics, lanes: [ClosedRange<CGFloat>]) {
+    /// `outfit` and `spriteBundle` are for tests; the app uses the defaults.
+    init(view: NSView, metrics: Metrics, lanes: [ClosedRange<CGFloat>],
+         outfit: @escaping () -> Outfit? = { Outfit.current() }, spriteBundle: Bundle = .main) {
         self.view = view
+        self.outfit = outfit
+        self.spriteBundle = spriteBundle
         self.metrics = metrics
         self.lanes = lanes
+        outfitObserver = NotificationCenter.default.addObserver(
+            forName: Outfit.didChange, object: nil, queue: .main
+        ) { [weak self] _ in self?.redress() }
+    }
+
+    deinit {
+        outfitObserver.map(NotificationCenter.default.removeObserver)
     }
 
     // MARK: - Mascots
@@ -181,7 +224,9 @@ final class MascotTroupe {
             x: CGFloat.random(in: range),
             direction: Bool.random() ? 1 : -1,
             speed: CGFloat.random(in: metrics.speeds),
-            lane: lane
+            lane: lane,
+            outfit: outfit,
+            spriteBundle: spriteBundle
         )
         let angle = Self.hueAngles[colorSlot % Self.hueAngles.count]
         if angle != 0, let filter = CIFilter(name: "CIHueAdjust") {
@@ -191,11 +236,11 @@ final class MascotTroupe {
         }
         mascot.animator.set(state: .idle, animated: false)
         layout(mascot)
-        mascot.imageView.alphaValue = 0
-        view.addSubview(mascot.imageView)
+        mascot.view.alphaValue = 0
+        view.addSubview(mascot.view)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.3
-            mascot.imageView.animator().alphaValue = 1
+            mascot.view.animator().alphaValue = 1
         }
         mascots[id] = mascot
         updateTimer()
@@ -208,9 +253,9 @@ final class MascotTroupe {
         guard let mascot = mascots.removeValue(forKey: id) else { return false }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.3
-            mascot.imageView.animator().alphaValue = 0
+            mascot.view.animator().alphaValue = 0
         }, completionHandler: {
-            mascot.imageView.removeFromSuperview()
+            mascot.view.removeFromSuperview()
         })
         updateTimer()
         return true
@@ -218,7 +263,7 @@ final class MascotTroupe {
 
     /// Drops every mascot at once, with no fade.
     func removeAll() {
-        for mascot in mascots.values { mascot.imageView.removeFromSuperview() }
+        for mascot in mascots.values { mascot.view.removeFromSuperview() }
         mascots.removeAll()
         updateTimer()
     }
@@ -228,6 +273,7 @@ final class MascotTroupe {
     func set(state: ClawdState, tool: String?, id: String) {
         guard let mascot = mascots[id] else { return }
         mascot.state = state
+        mascot.tool = tool
         mascot.animator.set(state: state, tool: tool)
         layout(mascot)   // resting mascots don't move, but their new sprite may be another size
         updateTimer()
@@ -236,10 +282,19 @@ final class MascotTroupe {
     func setAll(state: ClawdState) {
         for mascot in mascots.values {
             mascot.state = state
+            mascot.tool = nil
             mascot.animator.set(state: state, tool: nil)
             layout(mascot)
         }
         updateTimer()
+    }
+
+    /// Shows every mascot's sprite again, in whatever Clawd wears now.
+    func redress() {
+        for mascot in mascots.values {
+            mascot.animator.set(state: mascot.state, tool: mascot.tool)
+            layout(mascot)
+        }
     }
 
     // MARK: - Walking
@@ -353,9 +408,9 @@ final class MascotTroupe {
             if view.window != nil {
                 frame = view.backingAlignedRect(frame, options: .alignAllEdgesNearest)
             }
-            mascot.imageView.layer.map(Self.useNearestFilter)
+            mascot.view.layer.map(Self.useNearestFilter)
         }
-        mascot.imageView.frame = frame
+        mascot.view.frame = frame
     }
 
     /// SpriteAnimator plays frames on the image view's own layer; the walk
@@ -376,7 +431,7 @@ final class MascotTroupe {
     /// The mascot under `x`, judged by sprite frames widened by `slop`
     /// (Touch Bar taps: mascots are small and moving).
     func mascot(atX x: CGFloat, slop: CGFloat) -> String? {
-        MascotWalk.hit(x: x, frames: mascots.mapValues { $0.imageView.frame }, slop: slop)
+        MascotWalk.hit(x: x, frames: mascots.mapValues { $0.view.frame }, slop: slop)
     }
 
     /// The mascot whose walking box, standing on the ground, contains `point`.
@@ -393,11 +448,11 @@ final class MascotTroupe {
         guard let mascot = mascots[id] else { return }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.1
-            mascot.imageView.animator().alphaValue = 0.35
+            mascot.view.animator().alphaValue = 0.35
         }, completionHandler: {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.2
-                mascot.imageView.animator().alphaValue = 1
+                mascot.view.animator().alphaValue = 1
             }
         })
     }

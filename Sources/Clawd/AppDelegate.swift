@@ -9,17 +9,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let stages = MascotStageGroup([TouchBarController.shared, DesktopPetController.shared])
     private lazy var registry = MascotRegistry(stage: stages)
     private var statusMenu: StatusMenu?
+    private var settingsWindow: SettingsWindow?
 
     /// Touch Bar hardware present. `CLAWD_SIMULATE_NO_TOUCHBAR=1` pretends it
     /// isn't, to try the menu-bar-only path on a Touch Bar Mac.
     private let hasTouchBar = HardwareDetection.touchBarPresent()
         && ProcessInfo.processInfo.environment["CLAWD_SIMULATE_NO_TOUCHBAR"] == nil
 
-    /// The user's choice, except that Macs without a Touch Bar are always
-    /// menu-bar-only.
-    private var effectiveDisplayMode: DisplayMode {
-        hasTouchBar ? Preferences.preferredDisplayMode : .menuBarOnly
+    /// Where Clawd shows now: the user's choice, with the Touch Bar only on
+    /// Macs that have one and the menu bar whenever the Touch Bar is off.
+    private var places: DisplayPlaces {
+        .resolve(hasTouchBar: hasTouchBar, showOnTouchBar: Preferences.showOnTouchBar,
+                 showInMenuBar: Preferences.showInMenuBar)
     }
+    private var touchBarOn: Bool { places.touchBar }
+    private var menuBarOn: Bool { places.menuBar }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         log(hasTouchBar
@@ -30,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // still tracks every session for the menu, and the stage catches up via
         // syncStage() whenever it is installed.
         registry.start()
-        applyDisplayMode()
+        applyTouchBar()
         applyDesktopPet()
 
         // Wire the hook listener through the mascot registry, which routes each
@@ -57,18 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = StatusMenu(hooks: .init(
             sessions: { [weak self] in self?.registry.sessions ?? [] },
             focus: { [weak self] mascotId in self?.focusSession(tappedMascot: mascotId) },
-            showSetup: { [weak self] in self?.showOnboarding() },
-            isDemoRunning: { [weak self] in self?.demoTimer != nil },
-            setDemoRunning: { [weak self] on in on ? self?.startDemoCycle() : self?.stopDemoCycle() },
-            hasTouchBar: hasTouchBar,
-            displayMode: { [weak self] in self?.effectiveDisplayMode ?? .menuBarOnly },
-            setDisplayMode: { [weak self] mode in self?.setDisplayMode(mode) },
-            desktopPet: { Preferences.desktopPetPlacement },
-            setDesktopPet: { [weak self] placement in self?.setDesktopPet(placement) },
-            desktopPetSize: { Preferences.desktopPetSize },
-            setDesktopPetSize: { [weak self] size in self?.setDesktopPetSize(size) }
+            showSettings: { [weak self] in self?.showSettings() }
         ))
         statusMenu = menu
+        menu.setVisible(menuBarOn)
         registry.onChange = { [weak self, weak menu] in
             guard let self else { return }
             menu?.refresh(attentionCount: self.registry.attentionCount)
@@ -100,29 +96,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
 
-    private func setDisplayMode(_ mode: DisplayMode) {
-        guard hasTouchBar, mode != effectiveDisplayMode else { return }
-        Preferences.preferredDisplayMode = mode
-        applyDisplayMode()
+    /// Opening Clawd again while it runs (from Applications, Spotlight or
+    /// the Dock) shows Settings: the way back when the menu bar icon is off.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
     }
 
-    /// Installs or tears down the Touch Bar stage to match the display mode.
+    private func setShowOnTouchBar(_ on: Bool) {
+        guard hasTouchBar, on != touchBarOn else { return }
+        Preferences.showOnTouchBar = on
+        // Leaving the Touch Bar means the menu bar icon is all that's left.
+        if !on { Preferences.showInMenuBar = true }
+        applyTouchBar()
+        statusMenu?.setVisible(menuBarOn)
+    }
+
+    private func setShowInMenuBar(_ on: Bool) {
+        // The icon can only go while the Touch Bar shows Clawd instead.
+        guard on || touchBarOn, on != menuBarOn else { return }
+        Preferences.showInMenuBar = on
+        statusMenu?.setVisible(menuBarOn)
+        log(on ? "display: menu bar icon shown" : "display: menu bar icon hidden")
+    }
+
+    /// Installs or tears down the Touch Bar stage to match the setting.
     /// Safe to call repeatedly.
-    private func applyDisplayMode() {
+    private func applyTouchBar() {
         let stage = TouchBarController.shared
-        switch effectiveDisplayMode {
-        case .touchBar:
+        if touchBarOn {
             guard !stage.isInstalled else { return }
             stage.install()
             registry.syncStage()
             log("display: Touch Bar stage installed")
-        case .menuBarOnly:
+        } else {
             if !DesktopPetController.shared.isInstalled {
                 stopDemoCycle()   // nothing left for it to drive
             }
             guard stage.isInstalled else { return }
             stage.uninstall()
-            log("display: menu bar only, Touch Bar handed back")
+            log("display: Touch Bar handed back")
         }
     }
 
@@ -146,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard placement != .off else {
             guard pet.isInstalled else { return }
             pet.uninstall()
-            if effectiveDisplayMode != .touchBar { stopDemoCycle() }
+            if !touchBarOn { stopDemoCycle() }
             return
         }
         if pet.install(placement: placement, size: Preferences.desktopPetSize) {
@@ -173,8 +186,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The switches the Settings window flips.
+    private var appSettings: AppSettings {
+        AppSettings(
+            hasTouchBar: hasTouchBar,
+            showOnTouchBar: { [weak self] in self?.touchBarOn ?? false },
+            setShowOnTouchBar: { [weak self] on in self?.setShowOnTouchBar(on) },
+            showInMenuBar: { [weak self] in self?.menuBarOn ?? true },
+            setShowInMenuBar: { [weak self] on in self?.setShowInMenuBar(on) },
+            desktopPet: { Preferences.desktopPetPlacement },
+            setDesktopPet: { [weak self] placement in self?.setDesktopPet(placement) },
+            desktopPetSize: { Preferences.desktopPetSize },
+            setDesktopPetSize: { [weak self] size in self?.setDesktopPetSize(size) },
+            isDemoRunning: { [weak self] in self?.demoTimer != nil },
+            setDemoRunning: { [weak self] on in on ? self?.startDemoCycle() : self?.stopDemoCycle() },
+            showManualSetup: { [weak self] in self?.showOnboarding() }
+        )
+    }
+
+    private func showSettings() {
+        let window = settingsWindow ?? SettingsWindow(settings: appSettings)
+        settingsWindow = window
+        window.show()
+    }
+
     /// Setup window with the hooks snippet. Shown on first launch, and on demand
-    /// from the menu bar.
+    /// from Settings › Hooks.
     private func showOnboarding() {
         let window = onboardingWindow ?? OnboardingWindow()
         onboardingWindow = window
@@ -193,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startDemoCycle() {
         guard demoTimer == nil,
-              effectiveDisplayMode == .touchBar || DesktopPetController.shared.isInstalled else { return }
+              touchBarOn || DesktopPetController.shared.isInstalled else { return }
         FileHandle.standardOutput.write(Data(
             "clawd-touchbar: CLAWD_DEMO_CYCLE set — cycling all 8 states every 2s.\n".utf8
         ))

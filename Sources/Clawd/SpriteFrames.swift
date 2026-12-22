@@ -15,46 +15,114 @@ final class SpriteFrames {
     let frames: [IOSurface]
     /// Seconds each frame shows, already clamped (see `GIFTiming.delay`).
     let delays: [Double]
-    /// GIF canvas size in pixels.
+    /// Canvas size in pixels: the GIF's, plus any room an outfit needs above it.
     let pixelSize: NSSize
+    /// The outfit alone, one image per frame on the same canvas, for a layer
+    /// over the sprite that the session's tint doesn't reach (a Santa hat
+    /// stays red on a purple Clawd). Frames where it sits in the same spot
+    /// share one image. nil when decoded without an outfit.
+    let overlays: [IOSurface]?
 
-    init(frames: [IOSurface], delays: [Double], pixelSize: NSSize) {
+    init(frames: [IOSurface], delays: [Double], pixelSize: NSSize, overlays: [IOSurface]? = nil) {
         self.frames = frames
         self.delays = delays
         self.pixelSize = pixelSize
+        self.overlays = overlays
     }
 
     var duration: Double { delays.reduce(0, +) }
 
-    /// Memory the frames hold.
-    var byteCount: Int { frames.reduce(0) { $0 + $1.allocationSize } }
+    /// Memory the frames and overlays hold.
+    var byteCount: Int {
+        var seen = Set<ObjectIdentifier>()
+        return (frames + (overlays ?? []))
+            .filter { seen.insert(ObjectIdentifier($0)).inserted }
+            .reduce(0) { $0 + $1.allocationSize }
+    }
 
     /// Decodes every frame of the image at `url` (GIF, or any still image
-    /// ImageIO reads). nil if it can't be read.
-    static func decode(url: URL) -> SpriteFrames? {
+    /// ImageIO reads), dressed in `outfit` if given. nil if it can't be read.
+    static func decode(url: URL, outfit: Outfit? = nil) -> SpriteFrames? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let count = CGImageSourceGetCount(source)
-        var frames: [IOSurface] = []
+        var images: [CGImage] = []
         var delays: [Double] = []
-        frames.reserveCapacity(count)
+        images.reserveCapacity(count)
         delays.reserveCapacity(count)
         for index in 0..<count {
-            guard let image = CGImageSourceCreateImageAtIndex(source, index, nil),
-                  let surface = surface(drawing: image) else { continue }
-            frames.append(surface)
+            guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { continue }
+            images.append(image)
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
             delays.append(GIFTiming.delay(gifProperties: properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]))
         }
-        guard let first = frames.first else { return nil }
+        guard let first = images.first else { return nil }
+
+        // Where the hat goes in each frame, and the room it needs above the GIF.
+        var placements: [SantaHat.Placement]?
+        var headroom = 0
+        if outfit == .santaHat {
+            placements = SantaHat.fillGaps(images.map(headPlacement))
+            if let tops = placements?.map(\.top), let highest = tops.min() {
+                headroom = max(0, SantaHat.heightAboveHead - highest)
+            }
+        }
+        let width = first.width
+        let height = first.height + headroom
+
+        var frames: [IOSurface] = []
+        frames.reserveCapacity(images.count)
+        for image in images {
+            guard let surface = surface(width: width, height: height, draw: { context in
+                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            }) else { return nil }
+            frames.append(surface)
+        }
+
+        var overlays: [IOSurface]?
+        if let placements {
+            var drawn: [SantaHat.Placement: IOSurface] = [:]
+            overlays = []
+            for placement in placements {
+                let shifted = SantaHat.Placement(centerX: placement.centerX, top: placement.top + headroom)
+                if drawn[shifted] == nil {
+                    drawn[shifted] = surface(width: width, height: height) { context in
+                        SantaHat.draw(in: context, placement: shifted, canvasHeight: height)
+                    }
+                }
+                guard let overlay = drawn[shifted] else { return nil }
+                overlays?.append(overlay)
+            }
+        }
         return SpriteFrames(frames: frames, delays: delays,
-                            pixelSize: NSSize(width: first.width, height: first.height))
+                            pixelSize: NSSize(width: width, height: height), overlays: overlays)
     }
 
-    /// The image drawn into a new premultiplied BGRA sRGB surface.
-    private static func surface(drawing image: CGImage) -> IOSurface? {
+    /// Where Clawd's head is in a frame, if it shows.
+    private static func headPlacement(_ image: CGImage) -> SantaHat.Placement? {
+        let width = image.width, height = image.height
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        return buffer.withUnsafeMutableBytes { raw -> SantaHat.Placement? in
+            guard let base = raw.baseAddress,
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(
+                    data: base, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: width * 4, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let pixels = SantaHat.pixels(of: base.assumingMemoryBound(to: UInt8.self),
+                                         width: width, height: height,
+                                         bytesPerRow: width * 4, bgra: false)
+            return SantaHat.placement(pixels: pixels, width: width, height: height)
+        }
+    }
+
+    /// A new, clear premultiplied BGRA sRGB surface with `draw` drawn into
+    /// it, in a context whose origin is the bottom left.
+    private static func surface(width: Int, height: Int, draw: (CGContext) -> Void) -> IOSurface? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let surface = IOSurface(properties: [
-                .width: image.width, .height: image.height,
+                .width: width, .height: height,
                 .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
               ])
         else { return nil }
@@ -64,21 +132,26 @@ final class SpriteFrames {
         surface.lock(options: [], seed: nil)
         defer { surface.unlock(options: [], seed: nil) }
         guard let context = CGContext(
-            data: surface.baseAddress, width: image.width, height: image.height,
+            data: surface.baseAddress, width: width, height: height,
             bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: space,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        context.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .none
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        draw(context)
         return surface
     }
 
     /// Plays the frames on a layer's `contents`. Core Animation runs it in the
     /// render server, so the app does no work per frame.
     func animation() -> CAKeyframeAnimation {
+        animation(of: frames)
+    }
+
+    /// Plays `values` (the frames, or the overlays) with the frames' timing.
+    func animation(of values: [IOSurface]) -> CAKeyframeAnimation {
         let animation = CAKeyframeAnimation(keyPath: "contents")
-        animation.values = frames
+        animation.values = values
         animation.keyTimes = GIFTiming.keyTimes(delays: delays).map { NSNumber(value: $0) }
         animation.calculationMode = .discrete
         animation.duration = duration
@@ -142,9 +215,15 @@ final class SpriteFrameCache {
     /// Bytes of recently used sprites kept on top of those on screen. 16 MB
     /// is about five sprites; all sixteen bundled ones take ~60 MB.
     let recentBudget: Int
-    private var entries: [URL: WeakEntry] = [:]
+    /// A sprite and the outfit it was decoded in.
+    private struct Key: Hashable {
+        let url: URL
+        let outfit: Outfit?
+    }
+
+    private var entries: [Key: WeakEntry] = [:]
     /// Strong references, most recently used last.
-    private var recent: [(url: URL, frames: SpriteFrames)] = []
+    private var recent: [(key: Key, frames: SpriteFrames)] = []
     /// How many times a file was actually decoded. Exposed for tests.
     private(set) var decodeCount = 0
 
@@ -152,24 +231,26 @@ final class SpriteFrameCache {
         self.recentBudget = recentBudget
     }
 
-    /// The decoded sprite at `url`. Callers keep it while they show it.
-    func frames(at url: URL) -> SpriteFrames? {
+    /// The decoded sprite at `url`, dressed in `outfit`. Callers keep it
+    /// while they show it.
+    func frames(at url: URL, outfit: Outfit? = nil) -> SpriteFrames? {
+        let key = Key(url: url, outfit: outfit)
         let frames: SpriteFrames
-        if let alive = entries[url]?.frames {
+        if let alive = entries[key]?.frames {
             frames = alive
         } else {
             decodeCount += 1
-            guard let decoded = SpriteFrames.decode(url: url) else { return nil }
+            guard let decoded = SpriteFrames.decode(url: url, outfit: outfit) else { return nil }
             frames = decoded
-            entries[url] = WeakEntry(decoded)
+            entries[key] = WeakEntry(decoded)
         }
-        touch(url, frames)
+        touch(key, frames)
         return frames
     }
 
-    private func touch(_ url: URL, _ frames: SpriteFrames) {
-        recent.removeAll { $0.url == url }
-        recent.append((url, frames))
+    private func touch(_ key: Key, _ frames: SpriteFrames) {
+        recent.removeAll { $0.key == key }
+        recent.append((key, frames))
         var bytes = recent.reduce(0) { $0 + $1.frames.byteCount }
         // Always keep the newest, even if it alone is over budget.
         while bytes > recentBudget, recent.count > 1 {

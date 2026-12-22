@@ -1,9 +1,8 @@
 import AppKit
 import CoreImage
-import ServiceManagement
 
-/// Menu bar item: the live sessions (click one to jump to its terminal), plus
-/// the app's few switches. The icon is a monochrome Clawd outline that turns
+/// Menu bar item: the live sessions (click one to jump to its terminal) and
+/// the way into Settings. The icon is a monochrome Clawd outline that turns
 /// into the full-colour sprite, with a count, while sessions are waiting on the
 /// user. In menu-bar-only mode it is Clawd's only presence.
 final class StatusMenu: NSObject, NSMenuDelegate {
@@ -11,16 +10,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     struct Hooks {
         var sessions: () -> [MascotRegistry.SessionSummary]
         var focus: (String) -> Void
-        var showSetup: () -> Void
-        var isDemoRunning: () -> Bool
-        var setDemoRunning: (Bool) -> Void
-        var hasTouchBar: Bool
-        var displayMode: () -> DisplayMode
-        var setDisplayMode: (DisplayMode) -> Void
-        var desktopPet: () -> DesktopPetPlacement
-        var setDesktopPet: (DesktopPetPlacement) -> Void
-        var desktopPetSize: () -> DesktopPetSize
-        var setDesktopPetSize: (DesktopPetSize) -> Void
+        var showSettings: () -> Void
     }
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -36,6 +26,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         statusItem.menu = menu
         refresh(attentionCount: 0)
+    }
+
+    /// Shows or hides the menu bar icon (Settings › General › Show Clawd on).
+    func setVisible(_ visible: Bool) {
+        statusItem.isVisible = visible
     }
 
     /// Swap the icon, and show how many sessions are waiting, when sessions
@@ -75,106 +70,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-
-        let onTouchBar = hooks.displayMode() == .touchBar
-        if onTouchBar {
-            let paused = TouchBarController.shared.isPaused
-            menu.addItem(item(paused ? "Resume Touch Bar" : "Pause Touch Bar",
-                              action: #selector(togglePause), key: "p"))
-        }
-
-        let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
-        settings.submenu = settingsMenu(onTouchBar: onTouchBar)
-        menu.addItem(settings)
-
-        menu.addItem(item("Show Setup…", action: #selector(showSetup)))
+        menu.addItem(item("Settings…", action: #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit Clawd", action: #selector(quit), key: "q"))
-    }
-
-    private func settingsMenu(onTouchBar: Bool) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-
-        let header = NSMenuItem(title: "Show Clawd on", action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-
-        let touchBar = item("Touch Bar", action: #selector(chooseTouchBar))
-        touchBar.state = onTouchBar ? .on : .off
-        touchBar.isEnabled = hooks.hasTouchBar
-        touchBar.toolTip = hooks.hasTouchBar
-            ? "Walking Clawds on the Touch Bar, plus this menu"
-            : "This Mac has no Touch Bar"
-        touchBar.indentationLevel = 1
-        menu.addItem(touchBar)
-
-        let menuBar = item("Menu Bar Only", action: #selector(chooseMenuBarOnly))
-        menuBar.state = onTouchBar ? .off : .on
-        menuBar.isEnabled = hooks.hasTouchBar
-        menuBar.toolTip = "Leave the Touch Bar to other apps; track sessions from this menu"
-        menuBar.indentationLevel = 1
-        menu.addItem(menuBar)
-
-        menu.addItem(.separator())
-
-        let pet = NSMenuItem(title: "Desktop Pet", action: nil, keyEquivalent: "")
-        pet.submenu = desktopPetMenu()
-        menu.addItem(pet)
-
-        menu.addItem(.separator())
-
-        let login = item("Launch at Login", action: #selector(toggleLaunchAtLogin))
-        switch SMAppService.mainApp.status {
-        case .enabled: login.state = .on
-        case .requiresApproval:
-            login.state = .mixed
-            login.toolTip = "Waiting for approval in System Settings › General › Login Items"
-        default: login.state = .off
-        }
-        menu.addItem(login)
-
-        if onTouchBar || hooks.desktopPet() != .off {
-            let demo = item("Demo Mode", action: #selector(toggleDemo))
-            demo.state = hooks.isDemoRunning() ? .on : .off
-            demo.toolTip = "Cycle every Clawd through all states every 2 seconds"
-            menu.addItem(demo)
-        }
-        return menu
-    }
-
-    private func desktopPetMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let current = hooks.desktopPet()
-        let choices: [(DesktopPetPlacement, String, String)] = [
-            (.off, "Off", "No Clawds on the desktop"),
-            (.alongDock, "Along the Dock",
-             "Clawds walk along the bottom of the screen, standing on top of the Dock"),
-            (.besideDock, "Beside the Dock",
-             "Clawds stay in the empty space left and right of the Dock, never over its icons"),
-        ]
-        for (placement, title, tip) in choices {
-            let choice = item(title, action: #selector(chooseDesktopPet(_:)))
-            choice.representedObject = placement.rawValue
-            choice.state = placement == current ? .on : .off
-            choice.toolTip = tip
-            menu.addItem(choice)
-        }
-
-        menu.addItem(.separator())
-        let header = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        let currentSize = hooks.desktopPetSize()
-        for size in DesktopPetSize.allCases {
-            let choice = item("\(size.title) (~\(size.approximateHeight) pt)", action: #selector(chooseDesktopPetSize(_:)))
-            choice.representedObject = size.rawValue
-            choice.state = size == currentSize ? .on : .off
-            choice.indentationLevel = 1
-            menu.addItem(choice)
-        }
-        return menu
     }
 
     // MARK: - Items
@@ -229,60 +127,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         hooks.focus(mascotId)
     }
 
-    @objc private func togglePause() {
-        let stage = TouchBarController.shared
-        stage.setPaused(!stage.isPaused)
-    }
-
-    @objc private func chooseTouchBar() {
-        hooks.setDisplayMode(.touchBar)
-    }
-
-    @objc private func chooseMenuBarOnly() {
-        hooks.setDisplayMode(.menuBarOnly)
-    }
-
-    @objc private func chooseDesktopPet(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let placement = DesktopPetPlacement(rawValue: raw) else { return }
-        hooks.setDesktopPet(placement)
-    }
-
-    @objc private func chooseDesktopPetSize(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let size = DesktopPetSize(rawValue: raw) else { return }
-        hooks.setDesktopPetSize(size)
-    }
-
-    @objc private func toggleLaunchAtLogin() {
-        let service = SMAppService.mainApp
-        do {
-            switch service.status {
-            case .enabled:
-                try service.unregister()
-            case .requiresApproval:
-                SMAppService.openSystemSettingsLoginItems()
-            default:
-                try service.register()
-                if service.status == .requiresApproval {
-                    SMAppService.openSystemSettingsLoginItems()
-                }
-            }
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = "Couldn't change Launch at Login"
-            alert.informativeText = error.localizedDescription
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
-        }
-    }
-
-    @objc private func toggleDemo() {
-        hooks.setDemoRunning(!hooks.isDemoRunning())
-    }
-
-    @objc private func showSetup() {
-        hooks.showSetup()
+    @objc private func showSettings() {
+        hooks.showSettings()
     }
 
     @objc private func quit() {

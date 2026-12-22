@@ -12,7 +12,7 @@ A love letter to a piece of hardware Apple gave up on. If you have a 2016 to 202
 
 No notification spam, no window to manage. Just a small character above your keyboard, walking around, doing what you're doing, plus a tiny menu bar icon for the few times you need to tell it something.
 
-On a Mac without a Touch Bar, or if you'd rather keep yours for other apps, Clawd runs **menu-bar-only**: the menu bar icon shows how many sessions are waiting on you, and its menu lists every live session so you can jump straight to one.
+On a Mac without a Touch Bar, or if you'd rather keep yours for other apps (uncheck **Touch Bar** in Settings), Clawd runs **menu-bar-only**: the menu bar icon shows how many sessions are waiting on you, and its menu lists every live session so you can jump straight to one.
 
 ## Install
 
@@ -57,7 +57,7 @@ That creates a GitHub Release with `Clawd.dmg`, `Clawd.zip` and checksums attach
 
 ## Configure
 
-Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows a setup window. Click **Install Hooks** and Clawd adds itself to the 14 events below in `~/.claude/settings.json`. You can reopen the window any time from the menu bar (**Show Setup…**).
+Clawd listens on `127.0.0.1:53777` for hook events from Claude Code. The first launch shows a setup window. Click **Install Hooks** and Clawd adds itself to the 14 events below in `~/.claude/settings.json`. The same buttons live in **Settings › Hooks** (menu bar › **Settings…**), next to **Set Up by Hand…**, which reopens the setup window.
 
 - **Your other hooks and settings are kept.** Clawd only adds, updates or removes its own entry, which it recognises by the `:53777/event` URL. That includes entries pasted by hand from an older snippet.
 - **It backs up first.** Before every change, the current file is copied next to it as `settings.json.clawd-backup-<date>-<time>`.
@@ -174,17 +174,24 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 | Item | What it does |
 |---|---|
 | Live sessions | One row per session: project folder, what it's doing, and how many subagents it has running. The dot matches its Clawd's colour on the Touch Bar; sessions waiting on you are in bold. Click a row to jump to its terminal, same as tapping its Clawd. |
-| **Pause Touch Bar** (⌘P) | Hands the Touch Bar back to the focused app (Safari tabs, QuickType, ...) for a while, without quitting. Clawd keeps tracking sessions in the background. Tapping the Clawd logo in the Control Strip toggles this too. Touch Bar mode only. |
-| **Settings › Show Clawd on** | **Touch Bar** or **Menu Bar Only**. Takes effect immediately and is remembered across launches. Switching back to the Touch Bar brings every live session's Clawd with it. On a Mac without a Touch Bar, menu-bar-only is the only option. |
-| **Settings › Desktop Pet** | **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
-| **Settings › Launch at Login** | Starts Clawd when you log in. macOS may ask you to approve it in System Settings › General › Login Items. |
-| **Settings › Demo Mode** | Cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Available while Clawds are on the Touch Bar or the desktop. |
-| **Show Setup…** | Reopens the onboarding window with the hooks snippet. |
+| **Settings…** (⌘,) | Opens the Settings window. See [Settings](#settings). |
 | **Quit Clawd** (⌘Q) | Quits and gives the Touch Bar back. |
+
+### Settings
+
+**Settings…** in the menu bar (⌘, while the menu is open) opens a Settings window with one tab per area. Every change takes effect immediately and is remembered across launches; there's nothing to apply.
+
+| Tab | What's there |
+|---|---|
+| **General** | **Show Clawd on:** check **Touch Bar**, **Menu bar**, or both. At least one stays on: whichever is the only one checked is locked. Unchecking Menu bar hides the menu bar icon; to get back to Settings, open Clawd again from Applications or Spotlight. Turning the Touch Bar back on brings every live session's Clawd with it. To hand the Touch Bar back for just a moment, tap Clawd's logo in the Control Strip instead. On a Mac without a Touch Bar, the menu bar is the only option. **Startup:** **Launch Clawd at login**; macOS may ask you to approve it in System Settings › General › Login Items. |
+| **Desktop Pet** | **Placement:** **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
+| **Appearance** | **Seasonal Clawds:** a Santa hat from December 1 to January 6. On by default; uncheck it to keep Clawds as they are all year. See [Seasonal Clawds](#seasonal-clawds). |
+| **Hooks** | Whether Clawd's hooks are installed, with **Install / Update / Remove Hooks**, and **Set Up by Hand…** for the snippet. See [Configure](#configure). |
+| **Advanced** | **Demo mode** cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Needs Clawds on the Touch Bar or the desktop. |
 
 ### Desktop pet
 
-Any Mac can also have its Clawds walk along the bottom of the screen, next to the Dock. Pick a placement and a size under **Settings › Desktop Pet** in the menu bar; both take effect immediately and are remembered. It's off by default.
+Any Mac can also have its Clawds walk along the bottom of the screen, next to the Dock. Pick a placement and a size in **Settings › Desktop Pet** (menu bar › **Settings…**); both take effect immediately and are remembered. It's off by default.
 
 - **Along the Dock:** Clawds walk the full width of the screen, standing on top of the Dock. When the Dock autohides or sits on the left or right, they walk on the bottom edge of the screen.
 - **Beside the Dock:** Clawds stay in the empty space left and right of a bottom Dock and never cover its icons. With no Dock at the bottom, they walk the bottom edge.
@@ -193,11 +200,15 @@ They are the same Clawds as on the Touch Bar: one per session, smaller ones for 
 
 Clawd can't read the Dock's exact width without Accessibility access, so Beside the Dock estimates it from your Dock settings and errs on the wide side. More in [docs/desktop-pet.md](docs/desktop-pet.md).
 
+### Seasonal Clawds
+
+From December 1 to January 6, every Clawd wears a Santa hat: on the Touch Bar, on the desktop pet, subagents too. The hat stays red whatever colour the session's Clawd is, and follows him through every animation, from bouncing to lying flat asleep. Turn it off any time in **Settings › Appearance › Seasonal Clawds** (menu bar › **Settings…**); it takes effect immediately and is remembered. How it works is in [docs/seasonal-clawds.md](docs/seasonal-clawds.md).
+
 ## Known limitations
 
 Read these before installing. They're real and they will affect you.
 
-**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Pause Clawd from the menu bar, or tap its logo in the Control Strip, to get the app-region items back; do the same again to bring Clawd back.
+**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Tap Clawd's logo in the Control Strip to hand the app region back for a while (Clawd keeps tracking sessions, and the logo dims); tap it again to bring Clawd back. To give the Touch Bar up for good, uncheck **Touch Bar** in **Settings › General**.
 
 **macOS Tahoe `ControlStrip` regression.** On some macOS versions the `ControlStrip` daemon can crash, taking Clawd's anchor with it. Clawd cannot recover from a daemon crash. Run `killall ControlStrip` in Terminal to restart it.
 
