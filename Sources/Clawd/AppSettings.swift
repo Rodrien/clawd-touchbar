@@ -17,6 +17,9 @@ struct AppSettings {
     var setDesktopPetSize: (DesktopPetSize) -> Void
     var seasonalClawds: () -> Bool = { Preferences.seasonalOutfits }
     var setSeasonalClawds: (Bool) -> Void = { Preferences.seasonalOutfits = $0 }
+    /// Clawds high-five when they meet.
+    var playfulClawds: () -> Bool = { Preferences.playfulClawds }
+    var setPlayfulClawds: (Bool) -> Void = { Preferences.playfulClawds = $0 }
     var isDemoRunning: () -> Bool
     var setDemoRunning: (Bool) -> Void
     /// Opens the setup window with the hooks snippet.

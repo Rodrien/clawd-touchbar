@@ -174,6 +174,112 @@ final class SantaHatTests: XCTestCase {
         XCTAssertEqual(dressed.pixelSize.height, CGFloat(52 + SantaHat.heightAboveHead))
     }
 
+    // MARK: - Headgear underneath
+
+    /// Pixels of `headgear`'s colours in `surface`, in `rows` (from the top)
+    /// and `columns`, that nothing in `mask` (the hat) covers.
+    private func headgearPixels(_ surface: IOSurface, _ headgear: SantaHat.Headgear, mask: IOSurface? = nil,
+                                rows: Range<Int>, columns: Range<Int>) -> Int {
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        mask?.lock(options: .readOnly, seed: nil)
+        defer { mask?.unlock(options: .readOnly, seed: nil) }
+        let base = surface.baseAddress.assumingMemoryBound(to: UInt8.self)
+        let maskBase = mask?.baseAddress.assumingMemoryBound(to: UInt8.self)
+        var count = 0
+        for y in rows.clamped(to: 0..<surface.height) {
+            for x in columns.clamped(to: 0..<surface.width) {
+                let p = base + y * surface.bytesPerRow + x * 4
+                guard p[3] >= 128 else { continue }
+                if let maskBase, let mask, maskBase[y * mask.bytesPerRow + x * 4 + 3] > 0 { continue }
+                let (hue, saturation) = SantaHat.hueAndSaturation(r: p[2], g: p[1], b: p[0])
+                if saturation >= SantaHat.headgearMinimumSaturation,
+                   headgear.hues.contains(where: { $0.contains(hue) }) { count += 1 }
+            }
+        }
+        return count
+    }
+
+    func testDecode_hardHatAndCapComeOffUnderTheSantaHat() throws {
+        for (name, extraRows) in [("working/clawd-building.gif", 0), ("working/clawd-carrying.gif", 12)] {
+            let url = try spritesDirectory().appendingPathComponent(name)
+            let headgear = try XCTUnwrap(SantaHat.headgear[url.deletingPathExtension().lastPathComponent])
+            let plain = try XCTUnwrap(SpriteFrames.decode(url: url))
+            let dressed = try XCTUnwrap(SpriteFrames.decode(url: url, outfit: .santaHat))
+            let overlays = try XCTUnwrap(dressed.overlays)
+            let headroom = Int(dressed.pixelSize.height - plain.pixelSize.height)
+            var before = 0, after = 0
+            for (index, frame) in dressed.frames.enumerated() {
+                // Down to the hat's brim, plus the cap's drooping peak; left
+                // of where the cap ends (the carrying box overlaps the head).
+                let hat = try XCTUnwrap(opaqueBounds(overlays[index]))
+                let rows = 0..<(hat.rows.upperBound + 1 + extraRows)
+                // The brim starts one hat pixel left of the head, 11 wide.
+                let headRight = hat.columns.lowerBound + Int((Double(SantaHat.headLeftColumn + SantaHat.headUnits) * SantaHat.unit).rounded(.down))
+                let columns = 0..<(headRight + Int((min(0, headgear.right) * SantaHat.unit).rounded()))
+                after += headgearPixels(frame, headgear, mask: overlays[index], rows: rows, columns: columns)
+                before += headgearPixels(plain.frames[index], headgear,
+                                         rows: max(0, rows.lowerBound - headroom)..<max(0, rows.upperBound - headroom),
+                                         columns: columns)
+            }
+            XCTAssertGreaterThan(before, 100, "\(name): the headgear is there without the hat")
+            XCTAssertEqual(after, 0, "\(name): none of it shows around the Santa hat")
+        }
+    }
+
+    func testDecode_carryingKeepsItsBox() throws {
+        // The box (the cap's blue, with a yellow sticker) is held in front,
+        // overlapping the head's right edge (x ~98 on): every frame keeps
+        // every pixel of it.
+        let url = try spritesDirectory().appendingPathComponent("working/clawd-carrying.gif")
+        let cap = try XCTUnwrap(SantaHat.headgear["clawd-carrying"])
+        let plain = try XCTUnwrap(SpriteFrames.decode(url: url))
+        let dressed = try XCTUnwrap(SpriteFrames.decode(url: url, outfit: .santaHat))
+        for index in dressed.frames.indices {
+            let box = headgearPixels(plain.frames[index], cap, rows: 0..<1000, columns: 90..<1000)
+            XCTAssertGreaterThan(box, 100)
+            XCTAssertEqual(headgearPixels(dressed.frames[index], cap, rows: 0..<1000, columns: 90..<1000), box,
+                           "frame \(index)")
+        }
+    }
+
+    func testEraseHeadgear_paintsOverTheHead_clearsWhatSticksOut() {
+        // A 20-wide RGBA canvas: a body-coloured head on rows 10...19 from x 4
+        // to 15, and blue cap pixels on it, beside it, and well below it.
+        let width = 20, height = 40
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        func set(_ x: Int, _ y: Int, _ c: (r: Int, g: Int, b: Int)) {
+            let p = (y * width + x) * 4
+            buffer[p] = UInt8(c.r); buffer[p + 1] = UInt8(c.g); buffer[p + 2] = UInt8(c.b); buffer[p + 3] = 255
+        }
+        func pixel(_ x: Int, _ y: Int) -> [UInt8] { Array(buffer[((y * width + x) * 4)..<((y * width + x) * 4 + 4)]) }
+        let blue = (r: 0x3c, g: 0x79, b: 0xc5)
+        let body = SantaHat.bodyColor
+        for y in 10..<20 { for x in 4...15 { set(x, y, body) } }
+        set(8, 12, blue)    // on the head
+        set(1, 12, blue)    // sticking out to the left
+        set(8, 5, blue)     // above the head
+        set(1, 38, blue)    // far below: out of reach
+        let cap = SantaHat.Headgear(hues: [205...235], left: 5, right: 0, depth: 3)
+        buffer.withUnsafeMutableBufferPointer { raw in
+            SantaHat.eraseHeadgear(cap, in: raw.baseAddress!, width: width, height: height,
+                                   bytesPerRow: width * 4, bgra: false,
+                                   placement: SantaHat.Placement(centerX: 10, top: 10))
+        }
+        XCTAssertEqual(pixel(8, 12), [UInt8(body.r), UInt8(body.g), UInt8(body.b), 255])
+        XCTAssertEqual(pixel(1, 12), [0, 0, 0, 0])
+        XCTAssertEqual(pixel(8, 5), [0, 0, 0, 0])
+        XCTAssertEqual(pixel(1, 38), [UInt8(blue.r), UInt8(blue.g), UInt8(blue.b), 255])
+    }
+
+    func testHueAndSaturation() {
+        let orange = SantaHat.hueAndSaturation(r: 0xef, g: 0xa7, b: 0x49)
+        XCTAssertEqual(orange.hue, 34, accuracy: 1)
+        XCTAssertEqual(SantaHat.hueAndSaturation(r: 0x3c, g: 0x79, b: 0xc5).hue, 213, accuracy: 1)
+        XCTAssertEqual(SantaHat.hueAndSaturation(r: 0xdd, g: 0x87, b: 0x6c).hue, 14, accuracy: 1)
+        XCTAssertEqual(SantaHat.hueAndSaturation(r: 0x9e, g: 0x9e, b: 0x9e).saturation, 0)
+    }
+
     func testCache_keepsDressedAndPlainApart() throws {
         let cache = SpriteFrameCache()
         let url = try spritesDirectory().appendingPathComponent("working/clawd-typing.gif")

@@ -322,6 +322,8 @@ final class DesktopPetPane: SettingsPane {
 final class AppearancePane: SettingsPane {
     let seasonalCheckbox = NSButton()
     let seasonalCaption = SettingsPane.caption()
+    let playfulCheckbox = NSButton()
+    let playfulCaption = SettingsPane.caption()
     /// Today, for the caption; tests pin it.
     var today: () -> Date = { Date() }
 
@@ -339,10 +341,24 @@ final class AppearancePane: SettingsPane {
         seasonalCheckbox.title = "Dress up for the season"
         seasonalCheckbox.target = self
         seasonalCheckbox.action = #selector(toggleSeasonal)
-        return form([
+        playfulCheckbox.setButtonType(.switch)
+        playfulCheckbox.title = "High-five when they meet"
+        playfulCheckbox.target = self
+        playfulCheckbox.action = #selector(togglePlayful)
+        let grid = form([
             ("Seasonal Clawds:", seasonalCheckbox),
             (nil, seasonalCaption),
+            ("Playful Clawds:", playfulCheckbox),
+            (nil, playfulCaption),
         ])
+        gap(grid, before: 2, 16)
+        return grid
+    }
+
+    static func playfulCaption(enabled: Bool) -> String {
+        enabled
+            ? "Two idle Clawds that bump into each other stop for a high-five. Busy ones walk on by."
+            : "Clawds walk past each other without stopping."
     }
 
     override func refresh() {
@@ -350,6 +366,14 @@ final class AppearancePane: SettingsPane {
         seasonalCheckbox.state = enabled ? .on : .off
         seasonalCaption.stringValue = Self.seasonalCaption(
             enabled: enabled, inSeason: Outfit.inSeason(on: today()) != nil)
+        let playful = settings.playfulClawds()
+        playfulCheckbox.state = playful ? .on : .off
+        playfulCaption.stringValue = Self.playfulCaption(enabled: playful)
+    }
+
+    @objc private func togglePlayful() {
+        settings.setPlayfulClawds(playfulCheckbox.state == .on)
+        refresh()
     }
 
     @objc private func toggleSeasonal() {

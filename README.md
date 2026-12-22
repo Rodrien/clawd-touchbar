@@ -139,7 +139,7 @@ Within the `working` state, the most common Claude Code tools route to specific 
 | `Bash` | typing | Hands on the keyboard |
 | `Write`, `Edit` | building | Hammer + hard hat, making something |
 | `Read` | reading | Sitting with a book |
-| context compaction (`PreCompact`) | sweeping | Tidying up the conversation |
+| context compaction (`PreCompact`) | sweeping, squeezing like an accordion | Squashing the conversation down; he springs back up when it's done |
 | anything else | round-robin through working pool | Typing, building, sweeping, carrying |
 
 Clawd walks across the left half of the Touch Bar continuously, regardless of state. The Control Strip stays visible on the right. The state controls which sprite is shown; per state without a specific override, sprites round-robin through a pool so the same animation doesn't repeat in a row.
@@ -185,7 +185,7 @@ A small Clawd outline sits in the menu bar. While sessions are waiting on you (a
 |---|---|
 | **General** | **Show Clawd on:** check **Touch Bar**, **Menu bar**, or both. At least one stays on: whichever is the only one checked is locked. Unchecking Menu bar hides the menu bar icon; to get back to Settings, open Clawd again from Applications or Spotlight. Turning the Touch Bar back on brings every live session's Clawd with it. To hand the Touch Bar back for just a moment, tap Clawd's logo in the Control Strip instead. On a Mac without a Touch Bar, the menu bar is the only option. **Startup:** **Launch Clawd at login**; macOS may ask you to approve it in System Settings › General › Login Items. |
 | **Desktop Pet** | **Placement:** **Off**, **Along the Dock** or **Beside the Dock**, and a **Size** from Extra Small (Touch Bar size, ~15 pt) to Extra Large (~60 pt). See [Desktop pet](#desktop-pet). Independent of the Touch Bar setting, so you can have both. |
-| **Appearance** | **Seasonal Clawds:** a Santa hat from December 1 to January 6. On by default; uncheck it to keep Clawds as they are all year. See [Seasonal Clawds](#seasonal-clawds). |
+| **Appearance** | **Seasonal Clawds:** a Santa hat from December 1 to January 6. On by default; uncheck it to keep Clawds as they are all year. See [Seasonal Clawds](#seasonal-clawds). **Playful Clawds:** idle Clawds high-five when they meet. On by default. See [Playful Clawds](#playful-clawds). |
 | **Hooks** | Whether Clawd's hooks are installed, with **Install / Update / Remove Hooks**, and **Set Up by Hand…** for the snippet. See [Configure](#configure). |
 | **Advanced** | **Demo mode** cycles every Clawd through all ten states, two seconds each. Handy for recording or checking sprites. Same as launching with `CLAWD_DEMO_CYCLE=1`. Needs Clawds on the Touch Bar or the desktop. |
 
@@ -196,13 +196,19 @@ Any Mac can also have its Clawds walk along the bottom of the screen, next to th
 - **Along the Dock:** Clawds walk the full width of the screen, standing on top of the Dock. When the Dock autohides or sits on the left or right, they walk on the bottom edge of the screen.
 - **Beside the Dock:** Clawds stay in the empty space left and right of a bottom Dock and never cover its icons. With no Dock at the bottom, they walk the bottom edge.
 
-They are the same Clawds as on the Touch Bar: one per session, smaller ones for subagents, same colours and states, and a single sleeping Clawd when nothing is live. Sleeping Clawds stay put. Click a Clawd to jump to its session's terminal; clicks anywhere else go straight through to whatever is underneath. Clawds hide while an app is full screen.
+They are the same Clawds as on the Touch Bar: one per session, smaller ones for subagents, same colours and states, and a single sleeping Clawd when nothing is live. Sleeping Clawds stay put. Click a Clawd to jump to its session's terminal; clicks anywhere else go straight through to whatever is underneath. Drag a Clawd to pick it up and let go to throw it: it bounces off the floor and the screen's edges, then walks back to its spot. Clawds hide while an app is full screen.
 
 Clawd can't read the Dock's exact width without Accessibility access, so Beside the Dock estimates it from your Dock settings and errs on the wide side. More in [docs/desktop-pet.md](docs/desktop-pet.md).
 
 ### Seasonal Clawds
 
 From December 1 to January 6, every Clawd wears a Santa hat: on the Touch Bar, on the desktop pet, subagents too. The hat stays red whatever colour the session's Clawd is, and follows him through every animation, from bouncing to lying flat asleep. Turn it off any time in **Settings › Appearance › Seasonal Clawds** (menu bar › **Settings…**); it takes effect immediately and is remembered. How it works is in [docs/seasonal-clawds.md](docs/seasonal-clawds.md).
+
+### Playful Clawds
+
+Two Clawds that are idle or waiting for you and walk into each other stop for a high-five, jump together, then head off the way they came. Each one waits 30 seconds before the next. Busy Clawds (thinking, working, asking, error) walk past each other, so you can always read what a session is doing. This works on the Touch Bar and the desktop pet. Turn it off in **Settings › Appearance › Playful Clawds**.
+
+On the desktop you can also pick a Clawd up and throw it (see [Desktop pet](#desktop-pet)). The session's state still updates while Clawd is in the air and shows when he lands. More in [docs/playful-clawds.md](docs/playful-clawds.md).
 
 ## Known limitations
 

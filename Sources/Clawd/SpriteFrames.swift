@@ -69,11 +69,21 @@ final class SpriteFrames {
         let width = first.width
         let height = first.height + headroom
 
+        // Headgear the sprite already has comes off under the Santa hat.
+        let sprite = url.deletingPathExtension().lastPathComponent
+        let headgear = placements == nil ? nil : SantaHat.headgear[sprite]
+
         var frames: [IOSurface] = []
         frames.reserveCapacity(images.count)
-        for image in images {
+        for (index, image) in images.enumerated() {
             guard let surface = surface(width: width, height: height, draw: { context in
                 context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+                if let headgear, let placement = placements?[index], let data = context.data {
+                    SantaHat.eraseHeadgear(
+                        headgear, in: data.assumingMemoryBound(to: UInt8.self), width: width, height: height,
+                        bytesPerRow: context.bytesPerRow, bgra: true,
+                        placement: SantaHat.Placement(centerX: placement.centerX, top: placement.top + headroom))
+                }
             }) else { return nil }
             frames.append(surface)
         }
