@@ -114,6 +114,95 @@ enum SantaHat {
         }
     }
 
+    // MARK: - Headgear underneath
+
+    /// Something Clawd already wears on his head in a sprite. Wider than the
+    /// Santa hat, it pokes out around it, and a session's tint turns it into
+    /// a pastel blob, so it comes off under the Santa hat. Distances are in
+    /// hat pixels (`unit`), from the head's edges and top.
+    struct Headgear: Equatable {
+        /// Its colours, as hue ranges in degrees.
+        var hues: [ClosedRange<Double>]
+        /// How far it reaches past the head's left and right edges
+        /// (negative: stops short of the edge).
+        var left: Double
+        var right: Double
+        /// How far below the head's top it reaches.
+        var depth: Double
+    }
+
+    /// The building hard hat: oranges (30-35° and their blends with the
+    /// body), sticking out on both sides. The carrying cap: blues (~213°,
+    /// edges blending to ~230°) with a yellow badge (~47°), its peak far out
+    /// to the left and drooping. The cap ends mid-head; the box held in front
+    /// (the same blue, with a yellow sticker) overlaps the head's right edge,
+    /// so the search stops well short of it. The hue ranges leave out
+    /// Clawd's body (~14°), the hammer's brown handle (~16°) and the sweat
+    /// drop (~199°).
+    static let headgear: [String: Headgear] = [
+        "clawd-building": Headgear(hues: [24...50], left: 3, right: 3, depth: 1),
+        "clawd-carrying": Headgear(hues: [205...235, 40...60], left: 5, right: -4.5, depth: 3),
+    ]
+    /// Greys (the hammer's head) have no hue to speak of.
+    static let headgearMinimumSaturation = 0.3
+
+    /// Takes `headgear` off in one frame, given as a premultiplied 8-bit
+    /// buffer (top row first), so the Santa hat replaces it instead of
+    /// sitting on top of it. Where it covers his head (body on both sides in
+    /// the same row) it is painted over in body colour; where it sticks out,
+    /// cleared. That doesn't lean on `placement`, which a cap hiding half
+    /// the head can throw off; `placement` only bounds the search.
+    static func eraseHeadgear(_ headgear: Headgear, in buffer: UnsafeMutablePointer<UInt8>,
+                              width: Int, height: Int, bytesPerRow: Int, bgra: Bool,
+                              placement: Placement) {
+        let (ri, bi) = bgra ? (2, 0) : (0, 2)
+        let headLeft = Double(placement.centerX) - Double(headUnits) * unit / 2
+        let headRight = headLeft + Double(headUnits) * unit
+        let minX = max(0, Int((headLeft - headgear.left * unit).rounded(.down)))
+        let maxX = min(width, Int((headRight + headgear.right * unit).rounded(.up)))   // exclusive
+        let bottom = min(height, placement.top + Int((max(Double(overlapRows), headgear.depth) * unit).rounded()))
+        guard minX < maxX, bottom > 0 else { return }
+        func isBody(_ p: UnsafeMutablePointer<UInt8>) -> Bool {
+            p[3] > 200
+                && abs(Int(p[ri]) - bodyColor.r) <= colorTolerance
+                && abs(Int(p[1]) - bodyColor.g) <= colorTolerance
+                && abs(Int(p[bi]) - bodyColor.b) <= colorTolerance
+        }
+        for y in 0..<bottom {
+            let row = buffer + y * bytesPerRow
+            let body = (0..<width).filter { isBody(row + $0 * 4) }
+            for x in minX..<maxX {
+                let p = row + x * 4
+                guard p[3] >= 128 else { continue }
+                let (hue, saturation) = hueAndSaturation(r: p[ri], g: p[1], b: p[bi])
+                guard saturation >= headgearMinimumSaturation,
+                      headgear.hues.contains(where: { $0.contains(hue) }) else { continue }
+                if let first = body.first, let last = body.last, first < x, x < last {
+                    p[ri] = UInt8(bodyColor.r); p[1] = UInt8(bodyColor.g); p[bi] = UInt8(bodyColor.b); p[3] = 255
+                } else {
+                    p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 0
+                }
+            }
+        }
+    }
+
+    /// Hue in degrees (0..<360) and HSV saturation (0...1).
+    static func hueAndSaturation(r: UInt8, g: UInt8, b: UInt8) -> (hue: Double, saturation: Double) {
+        let (r, g, b) = (Double(r), Double(g), Double(b))
+        let high = max(r, g, b), low = min(r, g, b), range = high - low
+        guard high > 0, range > 0 else { return (0, 0) }
+        var hue: Double
+        if high == r {
+            hue = 60 * ((g - b) / range)
+        } else if high == g {
+            hue = 60 * (2 + (b - r) / range)
+        } else {
+            hue = 60 * (4 + (r - g) / range)
+        }
+        if hue < 0 { hue += 360 }
+        return (hue, range / high)
+    }
+
     // MARK: - Drawing
 
     /// The hat, one character per hat pixel: R red, r shaded red, W fur,
